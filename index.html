@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="استلامات الموقع">
+  <meta name="theme-color" content="#0f2942">
+  <meta name="description" content="تطبيق ميداني لتسجيل ومتابعة استلامات الموقع وأرقام WIR مع العمل بدون إنترنت والمزامنة مع Google Sheets">
+  <title>تراكر استلامات الموقع V4 | Inspection Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+  <!-- Top App Header (respects iOS safe-area-inset-top) -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="أيقونة التطبيق" class="brand-icon" width="38" height="38">
+        <div>
+          <h1>تراكر استلامات الموقع</h1>
+          <p class="subtitle">الإصدار الميداني V4 • PWA</p>
+        </div>
+      </div>
+      <button id="syncPill" class="sync-pill" type="button" title="حالة المزامنة — اضغط للمزامنة">
+        <span class="pill-dot"></span>
+        <span id="syncPillText">وضع محلي</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- iOS Install Helper Banner (auto-shown on iPhone Safari when not installed) -->
+  <div id="iosInstallBanner" class="install-banner" hidden>
+    <div class="install-banner-content">
+      <div class="install-banner-title">ثبّت التطبيق على شاشة الآيفون</div>
+      <p>اضغط على زر المشاركة <strong>(↑)</strong> أسفل Safari ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong> ليفتح كـتطبيق مستقل ويعمل بدون إنترنت.</p>
+    </div>
+    <button id="dismissInstallBanner" class="btn-icon" type="button" aria-label="إغلاق">✕</button>
+  </div>
+
+  <!-- Offline / Pending Queue Banner -->
+  <div id="offlineBanner" class="offline-banner" hidden>
+    <span id="offlineBannerText">أنت تعمل حالياً بدون إنترنت — يتم حفظ التغييرات محلياً وستتم مزامنتها تلقائياً عند عودة الشبكة.</span>
+  </div>
+
+  <main class="app-main">
+
+    <!-- PAGE 1: Quick Entry / Edit -->
+    <section id="page-add" class="page active" aria-labelledby="formTitle">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="formTitle">استلام جديد</h2>
+            <span id="formSeqBadge" class="seq-badge">INS-0001</span>
+          </div>
+          <div class="head-actions">
+            <button type="button" id="duplicateLastBtn" class="btn btn-ghost btn-sm" title="نسخ المنطقة والتخصص والمقاول من آخر استلام">
+              نسخ آخر إدخال
+            </button>
+            <button type="button" id="cancelEdit" class="btn btn-danger btn-sm" hidden>
+              إلغاء التعديل
+            </button>
+          </div>
+        </div>
+
+        <form id="inspectionForm" novalidate>
+          <div class="grid-2 stack-mobile">
+            <div class="field">
+              <label for="dt">التاريخ والوقت *</label>
+              <input type="datetime-local" id="dt" required>
+            </div>
+            <div class="field">
+              <label for="area">المنطقة *</label>
+              <select id="area" required>
+                <option value="">اختر المنطقة</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>نوع الشغل *</label>
+            <div id="workChips" class="chips" role="group" aria-label="نوع الشغل"></div>
+          </div>
+
+          <div class="field">
+            <label for="item">بند الاستلام *</label>
+            <input id="item" list="itemList" required maxlength="180" placeholder="مثال: استلام نجارة وحدادة القواعد">
+            <datalist id="itemList"></datalist>
+          </div>
+
+          <div class="field">
+            <label>نتيجة الاستلام *</label>
+            <div id="resultChips" class="chips result-chips" role="group" aria-label="نتيجة الاستلام"></div>
+          </div>
+
+          <div id="issueFields" class="issue-box" hidden>
+            <label id="reasonLabel" for="issueReason">السبب الفني *</label>
+            <div id="presets" class="presets"></div>
+            <textarea id="issueReason" maxlength="1200" placeholder="اكتب السبب الفني أو اختر من الاختصارات أعلاه..."></textarea>
+
+            <label for="siteComment">تعليقك على الموقع</label>
+            <textarea id="siteComment" maxlength="1200" placeholder="التوجيه أو الإجراء التصحيحي المطلوب في الموقع..."></textarea>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="contractor">المقاول *</label>
+              <input id="contractor" list="contractorList" required maxlength="120" placeholder="اسم المقاول">
+              <datalist id="contractorList"></datalist>
+            </div>
+            <div class="field">
+              <label for="wir">رقم WIR <span class="muted">(اختياري)</span></label>
+              <input id="wir" maxlength="80" dir="ltr" placeholder="WIR-000">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="seqInput">الرقم المرجعي</label>
+              <input id="seqInput" maxlength="40" dir="ltr" placeholder="INS-0001">
+            </div>
+            <div class="field">
+              <label for="notes">التفاصيل والملاحظات</label>
+              <input id="notes" maxlength="2000" placeholder="ملاحظات إضافية، محطة، منسوب...">
+            </div>
+          </div>
+
+          <button class="primary" type="submit" id="submitBtn">
+            حفظ الاستلام ✓
+          </button>
+          <p id="saveStatus" class="status" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- PAGE 2: Log & Filters -->
+    <section id="page-log" class="page" aria-label="سجل الاستلامات">
+      <div class="panel filters-panel">
+        <div class="date-presets" role="group" aria-label="تصفية حسب التاريخ">
+          <button type="button" class="date-pill active" data-range="all">الكل</button>
+          <button type="button" class="date-pill" data-range="today">اليوم</button>
+          <button type="button" class="date-pill" data-range="week">آخر 7 أيام</button>
+          <button type="button" class="date-pill" data-range="month">هذا الشهر</button>
+          <button type="button" class="date-pill" data-range="custom">نطاق مخصص</button>
+        </div>
+
+        <div id="customDateRow" class="grid-2" hidden>
+          <div class="field compact">
+            <label for="fdateFrom">من تاريخ</label>
+            <input type="date" id="fdateFrom">
+          </div>
+          <div class="field compact">
+            <label for="fdateTo">إلى تاريخ</label>
+            <input type="date" id="fdateTo">
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="field compact">
+            <label for="farea">المنطقة</label>
+            <select id="farea"></select>
+          </div>
+          <div class="field compact">
+            <label for="fwork">نوع الشغل</label>
+            <select id="fwork"></select>
+          </div>
+          <div class="field compact">
+            <label for="fresult">النتيجة</label>
+            <select id="fresult"></select>
+          </div>
+          <div class="field compact">
+            <label for="fwir">حالة WIR</label>
+            <select id="fwir">
+              <option value="all">الكل</option>
+              <option value="yes">بـ WIR</option>
+              <option value="no">بدون WIR</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="search-row">
+          <input id="search" type="search" placeholder="ابحث بالرقم المرجعي، البند، المقاول، WIR أو الملاحظات...">
+          <button id="clearFilters" class="btn btn-ghost" type="button">مسح</button>
+        </div>
+      </div>
+
+      <div class="log-header">
+        <h2>سجل الاستلامات <span id="count" class="count-pill">0</span></h2>
+        <div class="log-quick-actions">
+          <button id="quickWhatsAppBtn" class="btn btn-success btn-sm" type="button">تقرير واتساب</button>
+          <button id="quickPrintBtn" class="btn btn-sm" type="button">طباعة PDF</button>
+        </div>
+      </div>
+
+      <div id="cards" class="cards-list"></div>
+    </section>
+
+    <!-- PAGE 3: Analytics & Reports -->
+    <section id="page-analytics" class="page" aria-label="التحليلات والتقارير">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>ملخص الأداء والتحليلات</h2>
+          <div class="segmented" role="group" aria-label="نطاق التحليلات">
+            <button type="button" class="seg-btn active" data-scope="filtered">نتائج الفلتر</button>
+            <button type="button" class="seg-btn" data-scope="all">كل السجلات</button>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi">
+            <strong id="kpiTotal">0</strong>
+            <span>الإجمالي</span>
+          </div>
+          <div class="kpi kpi-green">
+            <strong id="kpiApproved">0</strong>
+            <span>Approved (<em id="kpiRate">0%</em>)</span>
+          </div>
+          <div class="kpi kpi-red">
+            <strong id="kpiRejected">0</strong>
+            <span>Rejected</span>
+          </div>
+          <div class="kpi kpi-amber">
+            <strong id="kpiMissingWir">0</strong>
+            <span>بدون WIR</span>
+          </div>
+        </div>
+
+        <div class="approval-bar-wrap">
+          <div class="approval-bar-labels">
+            <span>معدل الاعتماد الكلي</span>
+            <strong id="approvalBarPct">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="approvalBarFill" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="analytics-grid">
+        <div class="panel">
+          <h3>التوزيع حسب المنطقة</h3>
+          <div class="chart-legend">
+            <span><i class="dot dot-approved"></i> Approved</span>
+            <span><i class="dot dot-pending"></i> Pending/Comments</span>
+            <span><i class="dot dot-rejected"></i> Rejected</span>
+          </div>
+          <div id="areaChart" class="bar-chart"></div>
+        </div>
+
+        <div class="panel">
+          <h3>التوزيع حسب نوع الشغل</h3>
+          <div id="workChart" class="bar-chart"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>ملخص أداء المقاولين</h3>
+        <div id="contractorTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div class="panel">
+        <h2>مشاركة التقرير اليومي والتصدير</h2>
+        <p class="muted">يتم إنشاء التقارير بناءً على نطاق التحليلات المختار أعلاه (نتائج الفلتر أو كل السجلات).</p>
+        <div class="report-actions">
+          <button id="openReportModalBtn" class="primary" type="button">تقرير واتساب جاهز للمشاركة</button>
+          <button id="printPdfBtn" class="btn btn-lg" type="button">طباعة / حفظ تقرير PDF</button>
+          <button id="exportExcelBtn" class="btn btn-lg btn-success" type="button">تنزيل Excel منسق (.xls)</button>
+          <button id="exportCsvBtn" class="btn btn-lg" type="button">تنزيل CSV</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: Sync & Custom Lists Settings -->
+    <section id="page-settings" class="page" aria-label="المزامنة والإعدادات">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>مزامنة Google Sheets V3/V4</h2>
+          <span id="queueBadge" class="badge pending" hidden>بانتظار المزامنة: 0</span>
+        </div>
+        <p class="muted">
+          اربط التطبيق بشيت <strong>Inspection tracker</strong> عبر رابط Web App من Apps Script ومفتاح الحماية <code>TRACKER_TOKEN</code>.
+          عند انقطاع الشبكة في الموقع، تُحفظ التغييرات في طابور الانتظار وتُرفع تلقائياً فور عودة الاتصال.
+        </p>
+
+        <div class="field">
+          <label for="sheetUrl">رابط Web App URL</label>
+          <input id="sheetUrl" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+
+        <div class="field">
+          <label for="trackerToken">مفتاح الحماية (TRACKER_TOKEN)</label>
+          <div class="input-with-btn">
+            <input id="trackerToken" type="password" dir="ltr" placeholder="24 حرفاً على الأقل">
+            <button id="toggleTokenBtn" class="btn btn-ghost" type="button">إظهار</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:12px">
+          <button id="saveSyncBtn" class="primary" type="button" style="margin-top:0">حفظ ومزامنة الآن</button>
+          <button id="syncNowBtn" class="btn btn-lg" type="button">↻ جلب وتحديث السجلات</button>
+        </div>
+        <div class="grid-2" style="margin-top:8px">
+          <button id="pushAllBtn" class="btn" type="button">⬆ رفع كل السجلات للشيت</button>
+          <button id="disconnectBtn" class="btn btn-danger" type="button">فصل الربط</button>
+        </div>
+        <p id="syncStatus" class="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>تخصيص القوائم والترقيم</h2>
+          <button id="resetListsBtn" class="btn btn-ghost btn-sm" type="button">استعادة الافتراضي</button>
+        </div>
+        <p class="muted">أضف أو احذف المناطق والتخصصات وأسباب الرفض حسب مشروعك، وتتم مزامنتها مع تبويب <code>Config</code> في الشيت.</p>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="seqPrefixInput">بادئة الترقيم التلقائي</label>
+            <input id="seqPrefixInput" dir="ltr" maxlength="15" placeholder="INS-">
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="savePrefixBtn" class="btn btn-lg" type="button" style="width:100%">حفظ البادئة</button>
+          </div>
+        </div>
+
+        <div class="list-editor">
+          <h3>المناطق (Areas)</h3>
+          <div id="areasEditor" class="tag-list"></div>
+          <div class="input-with-btn">
+            <input id="newAreaInput" placeholder="أضف منطقة جديدة (مثال: Zone-A)">
+            <button id="addAreaBtn" class="btn" type="button">إضافة</button>
+          </div>
+        </div>
+
+        <div class="list-editor">
+          <h3>أنواع الشغل (Work Types)</h3>
+          <div id="worksEditor" class="tag-list"></div>
+          <div class="input-with-btn">
+            <input id="newWorkInput" placeholder="أضف تخصصاً (مثال: تشطيبات)">
+            <button id="addWorkBtn" class="btn" type="button">إضافة</button>
+          </div>
+        </div>
+
+        <div class="list-editor">
+          <h3>الأسباب الفنية الجاهزة</h3>
+          <div id="reasonsEditor" class="tag-list"></div>
+          <div class="input-with-btn">
+            <input id="newReasonInput" placeholder="أضف سبباً سريعاً جديداً">
+            <button id="addReasonBtn" class="btn" type="button">إضافة</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>النسخ الاحتياطي المحلي</h2>
+        <div class="grid-2">
+          <button id="backupBtn" class="btn btn-lg" type="button">تنزيل نسخة احتياطية JSON</button>
+          <button id="restoreBtn" class="btn btn-lg" type="button">استيراد نسخة احتياطية</button>
+        </div>
+        <input id="restoreFile" type="file" accept=".json" hidden>
+        <p id="restoreStatus" class="status"></p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Printable Report Container (Hidden on screen, visible only in @media print) -->
+  <section id="printReport" class="print-only" aria-hidden="true"></section>
+
+  <!-- Bottom Tab Navigation (iOS Tab Bar Style) -->
+  <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+    <button type="button" class="nav-btn active" data-page="add">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <span>إدخال</span>
+    </button>
+    <button type="button" class="nav-btn" data-page="log">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span>السجل</span>
+    </button>
+    <button type="button" class="nav-btn" data-page="analytics">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span>التحليلات</span>
+    </button>
+    <button type="button" class="nav-btn" data-page="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span>المزامنة</span>
+    </button>
+  </nav>
+
+  <!-- Modal: History Timeline -->
+  <div id="historyModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="historyModalTitle">سجل التعديلات</h3>
+        <button type="button" class="btn-icon close-modal" data-close="historyModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="historyModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Quick WIR Entry -->
+  <div id="wirModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="wirModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="wirModalTitle">إضافة / تحديث رقم WIR</h3>
+        <button type="button" class="btn-icon close-modal" data-close="wirModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="wirModalItem" class="muted"></p>
+        <label for="quickWirInput">رقم WIR</label>
+        <input id="quickWirInput" dir="ltr" maxlength="80" placeholder="مثال: WIR-CV-104">
+        <div class="modal-actions">
+          <button id="saveQuickWirBtn" class="primary" type="button">حفظ WIR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Daily WhatsApp Report -->
+  <div id="reportModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="reportModalTitle">تقرير استلامات الموقع (واتساب)</h3>
+        <button type="button" class="btn-icon close-modal" data-close="reportModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented" style="margin-bottom:10px">
+          <button type="button" class="seg-btn active" data-report-mode="today">تقرير اليوم</button>
+          <button type="button" class="seg-btn" data-report-mode="filtered">حسب الفلتر الحالي</button>
+        </div>
+        <textarea id="reportText" class="report-textarea" rows="11"></textarea>
+        <div class="grid-2" style="margin-top:10px">
+          <button id="copyReportBtn" class="primary" type="button" style="margin-top:0">نسخ النص</button>
+          <a id="whatsappShareLink" class="btn btn-success btn-lg share-wa-btn" target="_blank" rel="noopener">إرسال عبر واتساب ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
