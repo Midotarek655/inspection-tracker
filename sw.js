@@ -1,4 +1,4 @@
-const CACHE_NAME = "inspection-tracker-v4-shell-1";
+const CACHE_NAME = "inspection-tracker-v4-shell-2-entered-by";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

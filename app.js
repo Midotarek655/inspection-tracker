@@ -42,6 +42,7 @@
     contractor: "",
     sheetUrl: "",
     token: "",
+    enteredBy: "",
     dismissedIosPrompt: false,
     ...loadJSON(PREF_KEY, {})
   };
@@ -169,6 +170,27 @@
   }
 
   // Cloud / Offline Queue Helpers
+  function currentEnteredBy() {
+    const input = document.getElementById("enteredByName");
+    const name = String((input && input.value) || prefs.enteredBy || "").trim();
+    if (name && name !== prefs.enteredBy) {
+      prefs.enteredBy = name;
+      saveAll();
+    }
+    return name;
+  }
+
+  function requireEnteredBy() {
+    const name = currentEnteredBy();
+    if (!name) {
+      showToast("اكتب اسم المُدخل أولاً في تبويب المزامنة.", true);
+      navigateTo("settings");
+      const input = document.getElementById("enteredByName");
+      if (input) setTimeout(() => input.focus(), 60);
+    }
+    return name;
+  }
+
   function isCloudReady() {
     return !!(prefs.sheetUrl && prefs.token && prefs.token.length >= 24);
   }
@@ -293,6 +315,10 @@
   }
 
   async function syncPull() {
+    if (!currentEnteredBy()) {
+      setSyncMsg("اكتب اسم المُدخل أولاً في تبويب المزامنة.", true);
+      return;
+    }
     if (!isCloudReady()) {
       setSyncMsg("أدخل رابط Web App URL ومفتاح TRACKER_TOKEN (24 حرفاً على الأقل) أولاً.", true);
       return;
@@ -542,7 +568,8 @@
       if (q) {
         const match = [
           r.seq, r.item, r.contractor, r.wir,
-          r.notes, r.issueReason, r.siteComment, r.area, r.work
+          r.notes, r.issueReason, r.siteComment, r.area, r.work,
+          r.enteredBy, r.lastEditedBy
         ].some((v) => String(v || "").toLowerCase().includes(q));
         if (!match) return false;
       }
@@ -582,6 +609,7 @@
           </div>
           <div class="card-meta">
             <p><strong>المقاول:</strong> ${escapeHTML(r.contractor)}</p>
+            ${r.enteredBy ? `<p><strong>أدخله:</strong> ${escapeHTML(r.enteredBy)}${r.lastEditedBy && r.lastEditedBy !== r.enteredBy ? ` • <strong>آخر تعديل:</strong> ${escapeHTML(r.lastEditedBy)}` : ""}</p>` : ""}
             ${r.issueReason ? `<p><strong>السبب الفني:</strong> ${escapeHTML(r.issueReason)}</p>` : ""}
             ${r.siteComment ? `<p><strong>تعليق الموقع:</strong> ${escapeHTML(r.siteComment)}</p>` : ""}
             ${r.notes ? `<p><strong>ملاحظات:</strong> ${escapeHTML(r.notes)}</p>` : ""}
@@ -706,6 +734,43 @@
           </tbody>
         </table>`
       : '<p class="muted">لا توجد بيانات مقاولين مطابقة.</p>';
+
+    // Entered-by Table
+    const enteredByStats = new Map();
+    data.forEach((r) => {
+      const name = String(r.enteredBy || "").trim() || "بدون اسم (سجلات قديمة)";
+      const cur = enteredByStats.get(name) || { total: 0, app: 0, rej: 0 };
+      cur.total++;
+      if (r.result === "Approved") cur.app++;
+      if (r.result === "Rejected") cur.rej++;
+      enteredByStats.set(name, cur);
+    });
+    const eRows = [...enteredByStats.entries()].sort((a, b) => b[1].total - a[1].total);
+    const enteredByWrap = $("enteredByTableWrap");
+    if (enteredByWrap) {
+      enteredByWrap.innerHTML = eRows.length
+        ? `<table class="data-table">
+            <thead>
+              <tr>
+                <th>المُدخل</th>
+                <th>الإدخالات</th>
+                <th>Approved</th>
+                <th>Rejected</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${eRows.map(([name, s]) => `
+                <tr>
+                  <td><strong>${escapeHTML(name)}</strong></td>
+                  <td>${s.total}</td>
+                  <td style="color:var(--green);font-weight:700">${s.app}</td>
+                  <td style="color:var(--red);font-weight:700">${s.rej}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : '<p class="muted">لا توجد إدخالات بعد.</p>';
+    }
   }
 
   function renderAll() {
@@ -758,6 +823,12 @@
   $("inspectionForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const statusEl = $("saveStatus");
+    const enteredByName = requireEnteredBy();
+    if (!enteredByName) {
+      statusEl.classList.add("err");
+      statusEl.textContent = "اكتب اسم المُدخل أولاً في تبويب المزامنة.";
+      return;
+    }
 
     if (!selectedWork || !selectedResult) {
       statusEl.classList.add("err");
@@ -802,12 +873,15 @@
       contractor: contractorVal,
       wir: $("wir").value.trim(),
       notes: $("notes").value.trim(),
+      enteredBy: old?.enteredBy || enteredByName,
+      lastEditedBy: enteredByName,
       updatedAt: ts,
       version: Number(old?.version || 0),
       history: [
         ...(old?.history || []),
         {
           at: ts,
+          by: enteredByName,
           action: old ? "edit" : "create",
           result: selectedResult,
           wir: $("wir").value.trim(),
@@ -922,6 +996,8 @@
     }
 
     if (action === "approve") {
+      const enteredByName = requireEnteredBy();
+      if (!enteredByName) return;
       if (!confirm(`تحويل (${r.seq || r.item}) إلى Approved؟`)) return;
       const ts = new Date().toISOString();
       const updated = {
@@ -929,11 +1005,13 @@
         result: "Approved",
         issueReason: "",
         siteComment: "",
+        lastEditedBy: enteredByName,
         updatedAt: ts,
         history: [
           ...(r.history || []),
           {
             at: ts,
+            by: enteredByName,
             action: "approve",
             result: "Approved",
             previousResult: r.result,
@@ -964,6 +1042,7 @@
                   <strong>${escapeHTML(label)}</strong>
                   <span class="muted">${escapeHTML(formatDisplayDate(h.at))}</span>
                 </div>
+                ${h.by ? `<span class="badge">بواسطة: ${escapeHTML(h.by)}</span>` : ""}
                 ${h.result ? `<span class="badge ${resultBadgeClass(h.result)}">${escapeHTML(h.result)}</span>` : ""}
                 ${h.wir ? `<span class="badge">WIR: ${escapeHTML(h.wir)}</span>` : ""}
                 ${h.reason ? `<p style="margin:6px 0 0;font-size:13px"><strong>السبب:</strong> ${escapeHTML(h.reason)}</p>` : ""}
@@ -976,6 +1055,7 @@
     }
 
     if (action === "delete") {
+      if (!requireEnteredBy()) return;
       if (!confirm(`هل تريد حذف (${r.seq || r.item}) نهائياً؟`)) return;
       const ts = new Date().toISOString();
       records = records.filter((x) => x.id !== r.id);
@@ -991,15 +1071,18 @@
   $("saveQuickWirBtn").addEventListener("click", async () => {
     const r = records.find((x) => String(x.id) === String(quickWirId));
     if (!r) return;
+    const enteredByName = requireEnteredBy();
+    if (!enteredByName) return;
     const newWir = $("quickWirInput").value.trim();
     const ts = new Date().toISOString();
     const updated = {
       ...r,
       wir: newWir,
+      lastEditedBy: enteredByName,
       updatedAt: ts,
       history: [
         ...(r.history || []),
-        { at: ts, action: "wir", result: r.result, wir: newWir }
+        { at: ts, by: enteredByName, action: "wir", result: r.result, wir: newWir }
       ]
     };
     records = records.map((x) => (x.id === r.id ? updated : x));
@@ -1333,6 +1416,13 @@
   });
 
   $("saveSyncBtn").addEventListener("click", async () => {
+    const enteredByName = $("enteredByName").value.trim();
+    if (!enteredByName) {
+      setSyncMsg("اكتب اسم المُدخل أولاً — إلزامي قبل الحفظ والمزامنة.", true);
+      $("enteredByName").focus();
+      return;
+    }
+    prefs.enteredBy = enteredByName;
     const url = $("sheetUrl").value.trim();
     const token = $("trackerToken").value.trim();
     if (!url.startsWith("https://script.google.com/")) {
@@ -1357,6 +1447,7 @@
   });
 
   $("pushAllBtn").addEventListener("click", async () => {
+    if (!requireEnteredBy()) return;
     if (!isCloudReady()) {
       setSyncMsg("احفظ رابط Web App URL ومفتاح TRACKER_TOKEN أولاً.", true);
       return;
@@ -1470,6 +1561,12 @@
   if (ensureSequenceNumbers()) saveAll();
   $("sheetUrl").value = prefs.sheetUrl || "";
   $("trackerToken").value = prefs.token || "";
+  $("enteredByName").value = prefs.enteredBy || "";
+  $("enteredByName").addEventListener("change", () => {
+    prefs.enteredBy = $("enteredByName").value.trim();
+    saveAll();
+    if (prefs.enteredBy) showToast(`اسم المُدخل: ${prefs.enteredBy}`);
+  });
   rebuildDynamicControls();
   resetForm();
   updateNetworkAndSyncUI();

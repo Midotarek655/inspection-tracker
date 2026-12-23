@@ -263,6 +263,11 @@
       </div>
 
       <div class="panel">
+        <h3>إدخالات كل مُدخل</h3>
+        <div id="enteredByTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div class="panel">
         <h2>مشاركة التقرير اليومي والتصدير</h2>
         <p class="muted">يتم إنشاء التقارير بناءً على نطاق التحليلات المختار أعلاه (نتائج الفلتر أو كل السجلات).</p>
         <div class="report-actions">
@@ -285,6 +290,12 @@
           اربط التطبيق بشيت <strong>Inspection tracker</strong> عبر رابط Web App من Apps Script ومفتاح الحماية <code>TRACKER_TOKEN</code>.
           عند انقطاع الشبكة في الموقع، تُحفظ التغييرات في طابور الانتظار وتُرفع تلقائياً فور عودة الاتصال.
         </p>
+
+        <div class="field">
+          <label for="enteredByName">اسم المُدخل (إلزامي)</label>
+          <input id="enteredByName" type="text" autocomplete="name" placeholder="اكتب اسمك مرة واحدة — يُحفظ على هذا الجهاز">
+          <p class="muted" style="margin:6px 0 0">كل سجل تدخله أو تعدّله يتسجل باسمك في الشيت وسجل التعديلات، عشان كل واحد يعرف هو دخل إيه.</p>
+        </div>
 
         <div class="field">
           <label for="sheetUrl">رابط Web App URL</label>
