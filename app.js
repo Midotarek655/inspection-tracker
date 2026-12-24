@@ -120,7 +120,7 @@
       contractorSummary: "ملخص أداء المقاولين",
       enteredByTitle: "إدخالات كل مُدخل",
       shareExportTitle: "مشاركة التقرير اليومي والتصدير",
-      shareExportNote: "يتم إنشاء التقارير والتصدير بناءً على نطاق التحليلات والنطاق التاريخي المختارين أعلاه، وتشمل صور الاستلام في PDF وروابطها في Excel وCSV، وبلغة الواجهة الحالية.",
+      shareExportNote: "يتم إنشاء التقارير والتصدير بناءً على نطاق التحليلات والنطاق التاريخي المختارين أعلاه، وتشمل صور الاستلام مضمنة في PDF وExcel، ومعرفات ملفاتها في CSV، وبلغة الواجهة الحالية.",
       whatsappReady: "تقرير واتساب جاهز للمشاركة",
       printSavePdf: "طباعة / حفظ تقرير PDF",
       downloadExcel: "تنزيل Excel منسق (.xls)",
@@ -263,13 +263,16 @@
       version: "النسخة",
       photoCount: "عدد الصور",
       photoStatus: "حالة الصور",
-      photoLinks: "روابط الصور",
+      photoLinks: "معرفات ملفات الصور",
       emailDate: "تاريخ إيميل المقاول",
       dateSource: "مصدر التاريخ",
       csvDownloaded: "تم تنزيل ملف CSV ✓",
       excelDownloaded: "تم تنزيل ملف Excel المنسق ✓",
       photoN: "صورة {n}",
       photoAlt: "صورة الاستلام {n}",
+      photoLoading: "جارٍ تحميل الصور…",
+      photoUnavailable: "الصور غير متاحة حاليًا",
+      preparingPhotos: "جارٍ تجهيز الصور {done}/{total}…",
       jsonDownloaded: "تم تنزيل النسخة الاحتياطية JSON ✓",
       invalidFile: "ملف غير صالح",
       confirmMerge: "دمج {n} سجل مع السجلات الحالية؟",
@@ -374,7 +377,7 @@
       contractorSummary: "Contractor performance summary",
       enteredByTitle: "Entries by entered-by",
       shareExportTitle: "Share daily report & export",
-      shareExportNote: "Reports and exports are generated from the analytics scope and date range selected above, include inspection photos in the PDF and their links in Excel and CSV, and use the current interface language.",
+      shareExportNote: "Reports and exports are generated from the analytics scope and date range selected above, embed the inspection photos themselves in the PDF and Excel, with photo file IDs in CSV, and use the current interface language.",
       whatsappReady: "WhatsApp report ready to share",
       printSavePdf: "Print / save PDF report",
       downloadExcel: "Download formatted Excel (.xls)",
@@ -516,13 +519,16 @@
       version: "Version",
       photoCount: "Photo count",
       photoStatus: "Photo status",
-      photoLinks: "Photo links",
+      photoLinks: "Photo file IDs",
       emailDate: "Contractor email date",
       dateSource: "Date source",
       csvDownloaded: "CSV file downloaded ✓",
       excelDownloaded: "Formatted Excel file downloaded ✓",
       photoN: "Photo {n}",
       photoAlt: "Inspection photo {n}",
+      photoLoading: "Loading photos…",
+      photoUnavailable: "Photos unavailable right now",
+      preparingPhotos: "Preparing photos {done}/{total}…",
       jsonDownloaded: "JSON backup downloaded ✓",
       invalidFile: "Invalid file",
       confirmMerge: "Merge {n} records with the current records?",
@@ -1220,16 +1226,131 @@
   function photoLinks(r) {
     return String(r.photoLinks || "").split(/\s+/).filter((u) => /^https:\/\//.test(u));
   }
-  function driveThumb(url, size) {
-    const m = String(url).match(/\/d\/([\w-]+)/) || String(url).match(/[?&]id=([\w-]+)/);
-    return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${size || 400}` : url;
+  // Photos live in a private Drive folder, so Drive thumbnail URLs render as
+  // broken images. The backend serves the image bytes itself after token
+  // verification; the app embeds them as data URLs. No Drive link is shown.
+  function photoIds(r) {
+    return photoLinks(r).map((u) => {
+      const m = u.match(/\/d\/([\w-]+)/) || u.match(/[?&]id=([\w-]+)/);
+      return m ? m[1] : "";
+    }).filter(Boolean);
   }
-  function photoStripHTML(r, size) {
-    const links = photoLinks(r);
-    if (!links.length) return "";
-    return `<div class="photo-strip">${links.map((u, i) =>
-      `<a href="${escapeHTML(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHTML(driveThumb(u, size))}" alt="${escapeHTML(t("photoAlt", { n: i + 1 }))}"></a>`).join("")}</div>`;
+  const photoThumbCache = new Map();
+  const photoFullCache = new Map();
+  let photoBackendUnavailable = false;
+  async function fetchPhotoBatch(ids, full) {
+    const cache = full ? photoFullCache : photoThumbCache;
+    const missing = [...new Set(ids)].filter((id) => !cache.has(id));
+    if (!missing.length || photoBackendUnavailable || !isCloudReady()) return;
+    for (let i = 0; i < missing.length; i += 12) {
+      const chunk = missing.slice(i, i + 12);
+      try {
+        const res = await fetch(prefs.sheetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ token: prefs.token, action: "photos", data: { ids: chunk, full: !!full } })
+        });
+        const json = await res.json();
+        if (!json.ok || !json.photos) { photoBackendUnavailable = true; return; }
+        chunk.forEach((id) => {
+          const p = json.photos[id];
+          if (p && p.data) cache.set(id, `data:${p.mime || "image/jpeg"};base64,${p.data}`);
+        });
+      } catch (_) { photoBackendUnavailable = true; return; }
+    }
   }
+  const PHOTO_PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72"><rect width="96" height="72" fill="#e2e8f0"/><text x="48" y="40" font-size="20" text-anchor="middle" fill="#94a3b8">…</text></svg>');
+  function photoStripHTML(r) {
+    const ids = photoIds(r);
+    if (!ids.length) return "";
+    return `<div class="photo-strip">${ids.map((id, i) =>
+      `<button type="button" class="photo-thumb-btn" data-photo-id="${escapeHTML(id)}" data-photo-ids="${escapeHTML(ids.join(","))}" data-photo-index="${i}" aria-label="${escapeHTML(t("photoAlt", { n: i + 1 }))}"><img class="photo-thumb" data-photo-id="${escapeHTML(id)}" loading="lazy" src="${photoThumbCache.get(id) || PHOTO_PLACEHOLDER}" alt="${escapeHTML(t("photoAlt", { n: i + 1 }))}"></button>`).join("")}</div>`;
+  }
+  function photoStripExportHTML(r) {
+    const ids = photoIds(r);
+    const imgs = ids.map((id, i) => photoThumbCache.get(id)
+      ? `<img src="${photoThumbCache.get(id)}" alt="${escapeHTML(t("photoAlt", { n: i + 1 }))}" style="width:90px;height:68px;object-fit:cover;border-radius:6px;margin:2px">`
+      : "").join("");
+    return imgs || escapeHTML(t("photoUnavailable"));
+  }
+  async function prepareExportPhotos(data) {
+    const ids = [...new Set(data.flatMap((r) => photoIds(r)))];
+    if (!ids.length) return;
+    let done = 0;
+    for (let i = 0; i < ids.length; i += 12) {
+      await fetchPhotoBatch(ids.slice(i, i + 12), false);
+      done = Math.min(ids.length, i + 12);
+      showToast(t("preparingPhotos", { done, total: ids.length }));
+      if (photoBackendUnavailable) break;
+    }
+  }
+  let photoQueue = new Set();
+  let photoQueueTimer = null;
+  function queuePhotoLoad(id) {
+    if (photoThumbCache.has(id) || photoBackendUnavailable) return;
+    photoQueue.add(id);
+    clearTimeout(photoQueueTimer);
+    photoQueueTimer = setTimeout(async () => {
+      const ids = [...photoQueue];
+      photoQueue = new Set();
+      await fetchPhotoBatch(ids, false);
+      document.querySelectorAll("img.photo-thumb[data-photo-id]").forEach((img) => {
+        const url = photoThumbCache.get(img.dataset.photoId);
+        if (url && img.src !== url) img.src = url;
+        else if (!url && photoBackendUnavailable) img.alt = t("photoUnavailable");
+      });
+    }, 150);
+  }
+  const photoObserver = ("IntersectionObserver" in window)
+    ? new IntersectionObserver((entries) => {
+        entries.forEach((e) => { if (e.isIntersecting) { queuePhotoLoad(e.target.dataset.photoId); photoObserver.unobserve(e.target); } });
+      }, { rootMargin: "200px" })
+    : null;
+  function observePhotos(root) {
+    (root || document).querySelectorAll("img.photo-thumb[data-photo-id]").forEach((img) => {
+      if (photoThumbCache.has(img.dataset.photoId)) img.src = photoThumbCache.get(img.dataset.photoId);
+      else if (photoObserver) photoObserver.observe(img);
+      else queuePhotoLoad(img.dataset.photoId);
+    });
+  }
+  async function openPhotoLightbox(ids, index) {
+    let box = document.getElementById("photoLightbox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "photoLightbox";
+      box.className = "photo-lightbox";
+      box.innerHTML = `<button type="button" class="pl-close" aria-label="Close">✕</button>
+        <button type="button" class="pl-prev" aria-label="Previous">‹</button>
+        <img alt="">
+        <button type="button" class="pl-next" aria-label="Next">›</button>
+        <div class="pl-count"></div>`;
+      document.body.appendChild(box);
+      box.addEventListener("click", (e) => { if (e.target === box || e.target.classList.contains("pl-close")) box.classList.remove("open"); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") box.classList.remove("open"); });
+    }
+    let current = index;
+    const show = async () => {
+      const id = ids[current];
+      const img = box.querySelector("img");
+      img.src = photoFullCache.get(id) || photoThumbCache.get(id) || PHOTO_PLACEHOLDER;
+      img.alt = t("photoAlt", { n: current + 1 });
+      box.querySelector(".pl-count").textContent = `${current + 1} / ${ids.length}`;
+      box.querySelector(".pl-prev").style.display = ids.length > 1 ? "" : "none";
+      box.querySelector(".pl-next").style.display = ids.length > 1 ? "" : "none";
+      await fetchPhotoBatch([id], true);
+      if (photoFullCache.get(id)) img.src = photoFullCache.get(id);
+    };
+    box.querySelector(".pl-prev").onclick = () => { current = (current - 1 + ids.length) % ids.length; show(); };
+    box.querySelector(".pl-next").onclick = () => { current = (current + 1) % ids.length; show(); };
+    box.classList.add("open");
+    show();
+  }
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".photo-thumb-btn");
+    if (!btn) return;
+    openPhotoLightbox(btn.dataset.photoIds.split(","), Number(btn.dataset.photoIndex || 0));
+  });
   function analyticsData() {
     const baseData = analyticsScope === "all" ? records : filteredRecords();
     const from = $("aDateFrom") ? $("aDateFrom").value : "";
@@ -1277,7 +1398,7 @@
             ${r.issueReason ? `<p><strong>${escapeHTML(t("technicalReason"))}:</strong> ${escapeHTML(r.issueReason)}</p>` : ""}
             ${r.siteComment ? `<p><strong>${escapeHTML(t("siteCommentShort"))}:</strong> ${escapeHTML(r.siteComment)}</p>` : ""}
             ${r.notes ? `<p><strong>${escapeHTML(t("notes"))}:</strong> ${escapeHTML(r.notes)}</p>` : ""}
-            ${photoLinks(r).length ? `<p><strong>${escapeHTML(t("sitePhotos"))}:</strong> ${photoLinks(r).length}</p>${photoStripHTML(r, 400)}` : (r.photoStatus ? `<p class="muted"><strong>${escapeHTML(t("photos"))}:</strong> ${escapeHTML(displayValue("photoStatus", r.photoStatus))}</p>` : "")}
+            ${photoLinks(r).length ? `<p><strong>${escapeHTML(t("sitePhotos"))}:</strong> ${photoLinks(r).length}</p>${photoStripHTML(r)}` : (r.photoStatus ? `<p class="muted"><strong>${escapeHTML(t("photos"))}:</strong> ${escapeHTML(displayValue("photoStatus", r.photoStatus))}</p>` : "")}
             <p class="muted">${escapeHTML(t("historyEvents", { n: (r.history || []).length }))}${r.version ? ` • v${escapeHTML(r.version)}` : ""}</p>
           </div>
           <div class="card-actions">
@@ -1291,6 +1412,7 @@
         </article>
       `;
     }).join("");
+    observePhotos($("cards"));
   }
 
   function renderAnalytics() {
@@ -1914,13 +2036,14 @@
   $("quickWhatsAppBtn").addEventListener("click", () => openReportModal("today"));
 
   // Print / PDF Report
-  function printSiteReport() {
+  async function printSiteReport() {
     const data = analyticsData();
     if (!data.length) { showToast(t("noRecordsRange"), true); return; }
     const app = data.filter((r) => canonValue("result", r.result) === "Approved").length;
     const rej = data.filter((r) => canonValue("result", r.result) === "Rejected").length;
     const noWir = data.filter((r) => !String(r.wir || "").trim()).length;
 
+    await prepareExportPhotos(data);
     const printEl = $("printReport");
     printEl.setAttribute("dir", lang === "ar" ? "rtl" : "ltr");
     printEl.setAttribute("lang", lang);
@@ -1956,7 +2079,7 @@
               <td><strong>${escapeHTML(displayResult(r.result))}</strong></td>
               <td>${escapeHTML(r.contractor)}</td>
               <td>${escapeHTML(r.wir || "—")}</td>
-              <td>${photoLinks(r).length ? photoStripHTML(r, 300) : escapeHTML(r.photoStatus ? displayValue("photoStatus", r.photoStatus) : t("noPhotos"))}</td>
+              <td>${photoLinks(r).length ? photoStripExportHTML(r) : escapeHTML(r.photoStatus ? displayValue("photoStatus", r.photoStatus) : t("noPhotos"))}</td>
               <td>${escapeHTML([r.issueReason, r.siteComment, r.notes].filter(Boolean).join(" | ") || "—")}</td>
             </tr>
           `).join("")}
@@ -2006,7 +2129,7 @@
       r.seq || "", r.dt, r.area, displayWork(r.work), r.item, displayResult(r.result), r.contractor,
       r.wir, displayValue("wirStatus", r.wir ? "With WIR" : "Without WIR"),
       r.issueReason, r.siteComment, r.notes, r.version || 1, photoLinks(r).length,
-      r.photoStatus ? displayValue("photoStatus", r.photoStatus) : "", photoLinks(r).join(" "),
+      r.photoStatus ? displayValue("photoStatus", r.photoStatus) : "", photoIds(r).join(" "),
       r.emailDate || "", r.dateSource ? displayValue("dateSource", r.dateSource) : ""
     ]);
     const content = "\ufeff" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
@@ -2014,7 +2137,7 @@
     showToast(t("csvDownloaded"));
   });
 
-  $("exportExcelBtn").addEventListener("click", () => {
+  $("exportExcelBtn").addEventListener("click", async () => {
     const data = getExportScope();
     const bgMap = {
       Approved: "#dff5e8",
@@ -2025,6 +2148,7 @@
     const xApp = data.filter((r) => canonValue("result", r.result) === "Approved").length;
     const xRej = data.filter((r) => canonValue("result", r.result) === "Rejected").length;
     const xNoWir = data.filter((r) => !String(r.wir || "").trim()).length;
+    await prepareExportPhotos(data);
     const html = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="${lang === "ar" ? "rtl" : "ltr"}" lang="${lang}">
       <head><meta charset="UTF-8"></head>
@@ -2056,7 +2180,7 @@
                 <td>${escapeHTML(r.notes || "")}</td>
                 <td>${photoLinks(r).length}</td>
                 <td>${escapeHTML(r.photoStatus ? displayValue("photoStatus", r.photoStatus) : "")}</td>
-                <td>${photoLinks(r).map((u, i) => `<a href="${escapeHTML(u)}">${escapeHTML(t("photoN", { n: i + 1 }))}</a>`).join(" | ")}</td>
+                <td>${photoLinks(r).length ? photoStripExportHTML(r) : ""}</td>
                 <td>${escapeHTML(r.emailDate || "")}</td>
                 <td>${escapeHTML(r.dateSource ? displayValue("dateSource", r.dateSource) : "")}</td>
               </tr>

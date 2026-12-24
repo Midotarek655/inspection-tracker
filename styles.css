@@ -1021,3 +1021,14 @@ table.data-table th, table.data-table td { text-align: start; }
 }
 [dir="rtl"] .progress-fill { background: linear-gradient(-90deg, var(--green), #22c55e); }
 [dir="rtl"] .app-header { background: linear-gradient(-135deg, var(--navy-deep), var(--navy) 55%, #025b8f); }
+
+/* V6 embedded photos + lightbox */
+.photo-thumb-btn{padding:0;border:0;background:none;cursor:zoom-in;line-height:0}
+.photo-lightbox{display:none;position:fixed;inset:0;background:rgba(2,6,23,.92);z-index:9999;align-items:center;justify-content:center}
+.photo-lightbox.open{display:flex}
+.photo-lightbox img{max-width:94vw;max-height:88vh;border-radius:10px;object-fit:contain}
+.photo-lightbox button{position:absolute;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;width:42px;height:42px;font-size:22px;cursor:pointer}
+.photo-lightbox .pl-close{top:14px;inset-inline-end:14px}
+.photo-lightbox .pl-prev{inset-inline-start:10px;top:50%}
+.photo-lightbox .pl-next{inset-inline-end:10px;top:50%}
+.photo-lightbox .pl-count{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#e2e8f0;font-size:13px}
