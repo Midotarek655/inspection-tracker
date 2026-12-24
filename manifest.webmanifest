@@ -1,7 +1,7 @@
 {
-  "name": "تراكر استلامات الموقع V4 | Inspection Tracker",
+  "name": "تراكر استلامات الموقع | Site Inspection Tracker",
   "short_name": "استلامات الموقع",
-  "description": "تطبيق ميداني سريع لتسجيل ومتابعة استلامات الموقع وأرقام WIR مع العمل بدون إنترنت والمزامنة مع Google Sheets",
+  "description": "تطبيق ميداني لتسجيل ومتابعة استلامات الموقع وأرقام WIR — Field app to record and track site inspections and WIR numbers",
   "dir": "rtl",
   "lang": "ar",
   "start_url": "./index.html",

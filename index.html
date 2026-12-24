@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="استلامات الموقع">
   <meta name="theme-color" content="#0f2942">
-  <meta name="description" content="تطبيق ميداني لتسجيل ومتابعة استلامات الموقع وأرقام WIR مع العمل بدون إنترنت والمزامنة مع Google Sheets">
-  <title>تراكر استلامات الموقع V4 | Inspection Tracker</title>
+  <meta name="description" id="metaDescription" content="تطبيق ميداني لتسجيل ومتابعة استلامات الموقع وأرقام WIR، يعمل بدون إنترنت ويزامن مع Google Sheets">
+  <title>تراكر استلامات الموقع V5</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -20,31 +20,37 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <img src="./icons/icon-192.png" alt="أيقونة التطبيق" class="brand-icon" width="38" height="38">
+        <img src="./icons/icon-192.png" alt="أيقونة التطبيق" data-i18n-alt="brandAlt" class="brand-icon" width="38" height="38">
         <div>
-          <h1>تراكر استلامات الموقع</h1>
-          <p class="subtitle">الإصدار الميداني V4 • PWA</p>
+          <h1 data-i18n="appTitle">تراكر استلامات الموقع</h1>
+          <p class="subtitle" data-i18n="subtitle">الإصدار الميداني V5 • PWA</p>
         </div>
       </div>
-      <button id="syncPill" class="sync-pill" type="button" title="حالة المزامنة — اضغط للمزامنة">
-        <span class="pill-dot"></span>
-        <span id="syncPillText">وضع محلي</span>
-      </button>
+      <div class="header-actions">
+        <div class="lang-toggle" role="group" data-i18n-aria="langToggleAria" aria-label="تبديل اللغة">
+          <button type="button" id="langArBtn" class="lang-btn" data-lang="ar" aria-pressed="true">AR</button>
+          <button type="button" id="langEnBtn" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <button id="syncPill" class="sync-pill" type="button" data-i18n-title="syncPillTitle" title="حالة المزامنة — اضغط للمزامنة">
+          <span class="pill-dot"></span>
+          <span id="syncPillText">وضع محلي</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- iOS Install Helper Banner (auto-shown on iPhone Safari when not installed) -->
   <div id="iosInstallBanner" class="install-banner" hidden>
     <div class="install-banner-content">
-      <div class="install-banner-title">ثبّت التطبيق على شاشة الآيفون</div>
-      <p>اضغط على زر المشاركة <strong>(↑)</strong> أسفل Safari ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong> ليفتح كـتطبيق مستقل ويعمل بدون إنترنت.</p>
+      <div class="install-banner-title" data-i18n="iosTitle">ثبّت التطبيق على شاشة الآيفون</div>
+      <p data-i18n-html="iosBody">اضغط على زر المشاركة <strong>(↑)</strong> أسفل Safari ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong> ليفتح كتطبيق مستقل ويعمل بدون إنترنت.</p>
     </div>
-    <button id="dismissInstallBanner" class="btn-icon" type="button" aria-label="إغلاق">✕</button>
+    <button id="dismissInstallBanner" class="btn-icon" type="button" data-i18n-aria="close" aria-label="إغلاق">✕</button>
   </div>
 
   <!-- Offline / Pending Queue Banner -->
   <div id="offlineBanner" class="offline-banner" hidden>
-    <span id="offlineBannerText">أنت تعمل حالياً بدون إنترنت — يتم حفظ التغييرات محلياً وستتم مزامنتها تلقائياً عند عودة الشبكة.</span>
+    <span id="offlineBannerText" data-i18n="offlineText">أنت تعمل حاليًا بدون إنترنت — يتم حفظ التغييرات محليًا وستتم مزامنتها تلقائيًا عند عودة الشبكة.</span>
   </div>
 
   <main class="app-main">
@@ -58,23 +64,19 @@
             <span id="formSeqBadge" class="seq-badge">INS-0001</span>
           </div>
           <div class="head-actions">
-            <button type="button" id="duplicateLastBtn" class="btn btn-ghost btn-sm" title="نسخ المنطقة والتخصص والمقاول من آخر استلام">
-              نسخ آخر إدخال
-            </button>
-            <button type="button" id="cancelEdit" class="btn btn-danger btn-sm" hidden>
-              إلغاء التعديل
-            </button>
+            <button type="button" id="duplicateLastBtn" class="btn btn-ghost btn-sm" data-i18n="copyLast" data-i18n-title="copyLastTitle" title="نسخ المنطقة ونوع الشغل والمقاول من آخر استلام">نسخ آخر استلام</button>
+            <button type="button" id="cancelEdit" class="btn btn-danger btn-sm" data-i18n="cancelEdit" hidden>إلغاء التعديل</button>
           </div>
         </div>
 
         <form id="inspectionForm" novalidate>
           <div class="grid-2 stack-mobile">
             <div class="field">
-              <label for="dt">التاريخ والوقت *</label>
+              <label for="dt" data-i18n="dateTime">التاريخ والوقت *</label>
               <input type="datetime-local" id="dt" required>
             </div>
             <div class="field">
-              <label for="area">المنطقة *</label>
+              <label for="area" data-i18n="areaReq">المنطقة *</label>
               <select id="area" required>
                 <option value="">اختر المنطقة</option>
               </select>
@@ -82,117 +84,115 @@
           </div>
 
           <div class="field">
-            <label>نوع الشغل *</label>
-            <div id="workChips" class="chips" role="group" aria-label="نوع الشغل"></div>
+            <label data-i18n="workTypeReq">نوع الشغل *</label>
+            <div id="workChips" class="chips" role="group" data-i18n-aria="workType" aria-label="نوع الشغل"></div>
           </div>
 
           <div class="field">
-            <label for="item">بند الاستلام *</label>
-            <input id="item" list="itemList" required maxlength="180" placeholder="مثال: استلام نجارة وحدادة القواعد">
+            <label for="item" data-i18n="itemReq">بند الاستلام *</label>
+            <input id="item" list="itemList" required maxlength="180" data-i18n-placeholder="itemPlaceholder" placeholder="مثال: استلام نجارة وحدادة القواعد">
             <datalist id="itemList"></datalist>
           </div>
 
           <div class="field">
-            <label>نتيجة الاستلام *</label>
-            <div id="resultChips" class="chips result-chips" role="group" aria-label="نتيجة الاستلام"></div>
+            <label data-i18n="resultReq">نتيجة الاستلام *</label>
+            <div id="resultChips" class="chips result-chips" role="group" data-i18n-aria="resultReq" aria-label="نتيجة الاستلام"></div>
           </div>
 
           <div id="issueFields" class="issue-box" hidden>
             <label id="reasonLabel" for="issueReason">السبب الفني *</label>
             <div id="presets" class="presets"></div>
-            <textarea id="issueReason" maxlength="1200" placeholder="اكتب السبب الفني أو اختر من الاختصارات أعلاه..."></textarea>
+            <textarea id="issueReason" maxlength="1200" data-i18n-placeholder="reasonPlaceholder" placeholder="اكتب السبب الفني أو اختر من الاختصارات أعلاه..."></textarea>
 
-            <label for="siteComment">تعليقك على الموقع</label>
-            <textarea id="siteComment" maxlength="1200" placeholder="التوجيه أو الإجراء التصحيحي المطلوب في الموقع..."></textarea>
+            <label for="siteComment" data-i18n="siteComment">تعليقك على الموقع</label>
+            <textarea id="siteComment" maxlength="1200" data-i18n-placeholder="siteCommentPlaceholder" placeholder="التوجيه أو الإجراء التصحيحي المطلوب في الموقع..."></textarea>
           </div>
 
           <div class="grid-2">
             <div class="field">
-              <label for="contractor">المقاول *</label>
-              <input id="contractor" list="contractorList" required maxlength="120" placeholder="اسم المقاول">
+              <label for="contractor" data-i18n="contractorReq">المقاول *</label>
+              <input id="contractor" list="contractorList" required maxlength="120" data-i18n-placeholder="contractorPlaceholder" placeholder="اسم المقاول">
               <datalist id="contractorList"></datalist>
             </div>
             <div class="field">
-              <label for="wir">رقم WIR <span class="muted">(اختياري)</span></label>
+              <label for="wir"><span data-i18n="wirNumber">رقم WIR</span> <span class="muted" data-i18n="optional">(اختياري)</span></label>
               <input id="wir" maxlength="80" dir="ltr" placeholder="WIR-000">
             </div>
           </div>
 
           <div class="grid-2">
             <div class="field">
-              <label for="seqInput">الرقم المرجعي</label>
+              <label for="seqInput" data-i18n="refNo">الرقم المرجعي</label>
               <input id="seqInput" maxlength="40" dir="ltr" placeholder="INS-0001">
             </div>
             <div class="field">
-              <label for="notes">التفاصيل والملاحظات</label>
-              <input id="notes" maxlength="2000" placeholder="ملاحظات إضافية، محطة، منسوب...">
+              <label for="notes" data-i18n="detailsNotes">التفاصيل والملاحظات</label>
+              <input id="notes" maxlength="2000" data-i18n-placeholder="notesPlaceholder" placeholder="ملاحظات إضافية، محطة، منسوب...">
             </div>
           </div>
 
-          <button class="primary" type="submit" id="submitBtn">
-            حفظ الاستلام ✓
-          </button>
+          <button class="primary" type="submit" id="submitBtn">حفظ الاستلام ✓</button>
           <p id="saveStatus" class="status" role="status" aria-live="polite"></p>
         </form>
       </div>
     </section>
 
     <!-- PAGE 2: Log & Filters -->
-    <section id="page-log" class="page" aria-label="سجل الاستلامات">
+    <section id="page-log" class="page" data-i18n-aria="logAria" aria-label="سجل الاستلامات">
       <div class="panel filters-panel">
-        <div class="date-presets" role="group" aria-label="تصفية حسب التاريخ">
-          <button type="button" class="date-pill active" data-range="all">الكل</button>
-          <button type="button" class="date-pill" data-range="today">اليوم</button>
-          <button type="button" class="date-pill" data-range="week">آخر 7 أيام</button>
-          <button type="button" class="date-pill" data-range="month">هذا الشهر</button>
-          <button type="button" class="date-pill" data-range="custom">نطاق مخصص</button>
+        <div class="date-presets" role="group" data-i18n-aria="dateFilterAria" aria-label="تصفية حسب التاريخ">
+          <button type="button" class="date-pill active" data-range="all" data-i18n="all">الكل</button>
+          <button type="button" class="date-pill" data-range="today" data-i18n="today">اليوم</button>
+          <button type="button" class="date-pill" data-range="week" data-i18n="last7">آخر 7 أيام</button>
+          <button type="button" class="date-pill" data-range="month" data-i18n="thisMonth">هذا الشهر</button>
+          <button type="button" class="date-pill" data-range="custom" data-i18n="customRange">نطاق مخصص</button>
         </div>
 
         <div id="customDateRow" class="grid-2" hidden>
           <div class="field compact">
-            <label for="fdateFrom">من تاريخ</label>
+            <label for="fdateFrom" data-i18n="fromDate">من تاريخ</label>
             <input type="date" id="fdateFrom">
           </div>
           <div class="field compact">
-            <label for="fdateTo">إلى تاريخ</label>
+            <label for="fdateTo" data-i18n="toDate">إلى تاريخ</label>
             <input type="date" id="fdateTo">
           </div>
         </div>
 
         <div class="grid-4">
           <div class="field compact">
-            <label for="farea">المنطقة</label>
+            <label for="farea" data-i18n="area">المنطقة</label>
             <select id="farea"></select>
           </div>
           <div class="field compact">
-            <label for="fwork">نوع الشغل</label>
+            <label for="fwork" data-i18n="workType">نوع الشغل</label>
             <select id="fwork"></select>
           </div>
           <div class="field compact">
-            <label for="fresult">النتيجة</label>
+            <label for="fresult" data-i18n="result">النتيجة</label>
             <select id="fresult"></select>
           </div>
           <div class="field compact">
-            <label for="fwir">حالة WIR</label>
+            <label for="fwir" data-i18n="wirStatus">حالة WIR</label>
             <select id="fwir">
-              <option value="all">الكل</option>
-              <option value="yes">بـ WIR</option>
-              <option value="no">بدون WIR</option>
+              <option value="all" data-i18n="all">الكل</option>
+              <option value="yes" data-i18n="withWir">بـ WIR</option>
+              <option value="no" data-i18n="withoutWir">بدون WIR</option>
             </select>
           </div>
         </div>
 
         <div class="search-row">
-          <input id="search" type="search" placeholder="ابحث بالرقم المرجعي، البند، المقاول، WIR أو الملاحظات...">
-          <button id="clearFilters" class="btn btn-ghost" type="button">مسح</button>
+          <input id="search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث بالرقم المرجعي، البند، المقاول، WIR أو الملاحظات...">
+          <button id="clearFilters" class="btn btn-ghost" type="button" data-i18n="clear">مسح</button>
         </div>
       </div>
 
       <div class="log-header">
-        <h2>سجل الاستلامات <span id="count" class="count-pill">0</span></h2>
+        <h2><span data-i18n="logTitle">سجل الاستلامات</span> <span id="count" class="count-pill">0</span></h2>
         <div class="log-quick-actions">
-          <button id="quickWhatsAppBtn" class="btn btn-success btn-sm" type="button">تقرير واتساب</button>
-          <button id="quickPrintBtn" class="btn btn-sm" type="button">طباعة PDF</button>
+          <button id="quickWhatsAppBtn" class="btn btn-success btn-sm" type="button" data-i18n="whatsappReport">تقرير واتساب</button>
+          <button id="quickPrintBtn" class="btn btn-sm" type="button" data-i18n="printPdf">طباعة PDF</button>
         </div>
       </div>
 
@@ -200,38 +200,50 @@
     </section>
 
     <!-- PAGE 3: Analytics & Reports -->
-    <section id="page-analytics" class="page" aria-label="التحليلات والتقارير">
+    <section id="page-analytics" class="page" data-i18n-aria="analyticsAria" aria-label="التحليلات والتقارير">
       <div class="panel">
         <div class="panel-head">
-          <h2>ملخص الأداء والتحليلات</h2>
-          <div class="segmented" role="group" aria-label="نطاق التحليلات">
-            <button type="button" class="seg-btn active" data-scope="filtered">نتائج الفلتر</button>
-            <button type="button" class="seg-btn" data-scope="all">كل السجلات</button>
+          <h2 data-i18n="analyticsTitle">ملخص الأداء والتحليلات</h2>
+          <div class="segmented" role="group" data-i18n-aria="analyticsScopeAria" aria-label="نطاق التحليلات">
+            <button type="button" class="seg-btn active" data-scope="filtered" data-i18n="filteredResults">نتائج الفلتر</button>
+            <button type="button" class="seg-btn" data-scope="all" data-i18n="allRecords">كل السجلات</button>
           </div>
+        </div>
+
+        <div class="analytics-date-filter">
+          <div class="date-pills" role="group" data-i18n-aria="analyticsDateAria" aria-label="النطاق التاريخي للتحليلات">
+            <button type="button" class="date-pill a-date-pill active" data-arange="all" data-i18n="all">الكل</button>
+            <button type="button" class="date-pill a-date-pill" data-arange="today" data-i18n="today">اليوم</button>
+            <button type="button" class="date-pill a-date-pill" data-arange="week" data-i18n="last7">آخر 7 أيام</button>
+            <button type="button" class="date-pill a-date-pill" data-arange="month" data-i18n="lastMonth">آخر شهر</button>
+          </div>
+          <div class="field"><label for="aDateFrom" data-i18n="fromDate">من تاريخ</label><input type="date" id="aDateFrom"></div>
+          <div class="field"><label for="aDateTo" data-i18n="toDate">إلى تاريخ</label><input type="date" id="aDateTo"></div>
+          <p class="muted" id="aDateSummary"></p>
         </div>
 
         <div class="kpis">
           <div class="kpi">
             <strong id="kpiTotal">0</strong>
-            <span>الإجمالي</span>
+            <span data-i18n="total">الإجمالي</span>
           </div>
           <div class="kpi kpi-green">
             <strong id="kpiApproved">0</strong>
-            <span>Approved (<em id="kpiRate">0%</em>)</span>
+            <span><span data-i18n="approved">معتمد</span> (<em id="kpiRate">0%</em>)</span>
           </div>
           <div class="kpi kpi-red">
             <strong id="kpiRejected">0</strong>
-            <span>Rejected</span>
+            <span data-i18n="rejected">مرفوض</span>
           </div>
           <div class="kpi kpi-amber">
             <strong id="kpiMissingWir">0</strong>
-            <span>بدون WIR</span>
+            <span data-i18n="withoutWir">بدون WIR</span>
           </div>
         </div>
 
         <div class="approval-bar-wrap">
           <div class="approval-bar-labels">
-            <span>معدل الاعتماد الكلي</span>
+            <span data-i18n="overallRate">معدل الاعتماد الكلي</span>
             <strong id="approvalBarPct">0%</strong>
           </div>
           <div class="progress-track">
@@ -242,136 +254,133 @@
 
       <div class="analytics-grid">
         <div class="panel">
-          <h3>التوزيع حسب المنطقة</h3>
+          <h3 data-i18n="byArea">التوزيع حسب المنطقة</h3>
           <div class="chart-legend">
-            <span><i class="dot dot-approved"></i> Approved</span>
-            <span><i class="dot dot-pending"></i> Pending/Comments</span>
-            <span><i class="dot dot-rejected"></i> Rejected</span>
+            <span><i class="dot dot-approved"></i> <span data-i18n="approved">معتمد</span></span>
+            <span><i class="dot dot-pending"></i> <span data-i18n="pendingComments">معلق/ملاحظات</span></span>
+            <span><i class="dot dot-rejected"></i> <span data-i18n="rejected">مرفوض</span></span>
           </div>
           <div id="areaChart" class="bar-chart"></div>
         </div>
 
         <div class="panel">
-          <h3>التوزيع حسب نوع الشغل</h3>
+          <h3 data-i18n="byWork">التوزيع حسب نوع الشغل</h3>
           <div id="workChart" class="bar-chart"></div>
         </div>
       </div>
 
       <div class="panel">
-        <h3>ملخص أداء المقاولين</h3>
+        <h3 data-i18n="contractorSummary">ملخص أداء المقاولين</h3>
         <div id="contractorTableWrap" class="table-wrap"></div>
       </div>
 
       <div class="panel">
-        <h3>إدخالات كل مُدخل</h3>
+        <h3 data-i18n="enteredByTitle">إدخالات كل مُدخل</h3>
         <div id="enteredByTableWrap" class="table-wrap"></div>
       </div>
 
       <div class="panel">
-        <h2>مشاركة التقرير اليومي والتصدير</h2>
-        <p class="muted">يتم إنشاء التقارير بناءً على نطاق التحليلات المختار أعلاه (نتائج الفلتر أو كل السجلات).</p>
+        <h2 data-i18n="shareExportTitle">مشاركة التقرير اليومي والتصدير</h2>
+        <p class="muted" data-i18n="shareExportNote">يتم إنشاء التقارير والتصدير بناءً على نطاق التحليلات والنطاق التاريخي المختارين أعلاه، وتشمل صور الاستلام في PDF وروابطها في Excel وCSV، وبلغة الواجهة الحالية.</p>
         <div class="report-actions">
-          <button id="openReportModalBtn" class="primary" type="button">تقرير واتساب جاهز للمشاركة</button>
-          <button id="printPdfBtn" class="btn btn-lg" type="button">طباعة / حفظ تقرير PDF</button>
-          <button id="exportExcelBtn" class="btn btn-lg btn-success" type="button">تنزيل Excel منسق (.xls)</button>
-          <button id="exportCsvBtn" class="btn btn-lg" type="button">تنزيل CSV</button>
+          <button id="openReportModalBtn" class="primary" type="button" data-i18n="whatsappReady">تقرير واتساب جاهز للمشاركة</button>
+          <button id="printPdfBtn" class="btn btn-lg" type="button" data-i18n="printSavePdf">طباعة / حفظ تقرير PDF</button>
+          <button id="exportExcelBtn" class="btn btn-lg btn-success" type="button" data-i18n="downloadExcel">تنزيل Excel منسق (.xls)</button>
+          <button id="exportCsvBtn" class="btn btn-lg" type="button" data-i18n="downloadCsv">تنزيل CSV</button>
         </div>
       </div>
     </section>
 
     <!-- PAGE 4: Sync & Custom Lists Settings -->
-    <section id="page-settings" class="page" aria-label="المزامنة والإعدادات">
+    <section id="page-settings" class="page" data-i18n-aria="settingsAria" aria-label="المزامنة والإعدادات">
       <div class="panel">
         <div class="panel-head">
-          <h2>مزامنة Google Sheets V3/V4</h2>
+          <h2 data-i18n="syncTitle">مزامنة Google Sheets V3/V4</h2>
           <span id="queueBadge" class="badge pending" hidden>بانتظار المزامنة: 0</span>
         </div>
-        <p class="muted">
-          اربط التطبيق بشيت <strong>Inspection tracker</strong> عبر رابط Web App من Apps Script ومفتاح الحماية <code>TRACKER_TOKEN</code>.
-          عند انقطاع الشبكة في الموقع، تُحفظ التغييرات في طابور الانتظار وتُرفع تلقائياً فور عودة الاتصال.
-        </p>
+        <p class="muted" data-i18n-html="syncIntro">اربط التطبيق بشيت <strong>Inspection tracker</strong> عبر رابط Web App من Apps Script ومفتاح الحماية <code>TRACKER_TOKEN</code>. عند انقطاع الشبكة في الموقع تُحفظ التغييرات في طابور انتظار وتُرفع تلقائيًا فور عودة الاتصال.</p>
 
         <div class="field">
-          <label for="enteredByName">اسم المُدخل (إلزامي)</label>
-          <input id="enteredByName" type="text" autocomplete="name" placeholder="اكتب اسمك مرة واحدة — يُحفظ على هذا الجهاز">
-          <p class="muted" style="margin:6px 0 0">كل سجل تدخله أو تعدّله يتسجل باسمك في الشيت وسجل التعديلات، عشان كل واحد يعرف هو دخل إيه.</p>
+          <label for="enteredByName" data-i18n="enteredByLabel">اسم المُدخل (إلزامي)</label>
+          <input id="enteredByName" type="text" autocomplete="name" data-i18n-placeholder="enteredByPlaceholder" placeholder="اكتب اسمك مرة واحدة — يُحفظ على هذا الجهاز">
+          <p class="muted" style="margin:6px 0 0" data-i18n="enteredByNote">كل سجل تدخله أو تعدّله يتسجل باسمك في الشيت وسجل التعديلات، عشان كل واحد يعرف هو دخل إيه.</p>
         </div>
 
         <div class="field">
-          <label for="sheetUrl">رابط Web App URL</label>
+          <label for="sheetUrl" data-i18n="webAppUrl">رابط Web App URL</label>
           <input id="sheetUrl" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec">
         </div>
 
         <div class="field">
-          <label for="trackerToken">مفتاح الحماية (TRACKER_TOKEN)</label>
+          <label for="trackerToken" data-i18n="tokenLabel">مفتاح الحماية (TRACKER_TOKEN)</label>
           <div class="input-with-btn">
-            <input id="trackerToken" type="password" dir="ltr" placeholder="24 حرفاً على الأقل">
+            <input id="trackerToken" type="password" dir="ltr" data-i18n-placeholder="tokenPlaceholder" placeholder="24 حرفًا على الأقل">
             <button id="toggleTokenBtn" class="btn btn-ghost" type="button">إظهار</button>
           </div>
         </div>
 
         <div class="grid-2" style="margin-top:12px">
-          <button id="saveSyncBtn" class="primary" type="button" style="margin-top:0">حفظ ومزامنة الآن</button>
-          <button id="syncNowBtn" class="btn btn-lg" type="button">↻ جلب وتحديث السجلات</button>
+          <button id="saveSyncBtn" class="primary" type="button" style="margin-top:0" data-i18n="saveSyncNow">حفظ ومزامنة الآن</button>
+          <button id="syncNowBtn" class="btn btn-lg" type="button" data-i18n="fetchRefresh">↻ جلب وتحديث السجلات</button>
         </div>
         <div class="grid-2" style="margin-top:8px">
-          <button id="pushAllBtn" class="btn" type="button">⬆ رفع كل السجلات للشيت</button>
-          <button id="disconnectBtn" class="btn btn-danger" type="button">فصل الربط</button>
+          <button id="pushAllBtn" class="btn" type="button" data-i18n="uploadAll">⬆ رفع كل السجلات للشيت</button>
+          <button id="disconnectBtn" class="btn btn-danger" type="button" data-i18n="disconnect">فصل الربط</button>
         </div>
         <p id="syncStatus" class="status" role="status" aria-live="polite"></p>
       </div>
 
       <div class="panel">
         <div class="panel-head">
-          <h2>تخصيص القوائم والترقيم</h2>
-          <button id="resetListsBtn" class="btn btn-ghost btn-sm" type="button">استعادة الافتراضي</button>
+          <h2 data-i18n="customizeTitle">تخصيص القوائم والترقيم</h2>
+          <button id="resetListsBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="restoreDefaults">استعادة الافتراضي</button>
         </div>
-        <p class="muted">أضف أو احذف المناطق والتخصصات وأسباب الرفض حسب مشروعك، وتتم مزامنتها مع تبويب <code>Config</code> في الشيت.</p>
+        <p class="muted" data-i18n-html="customizeNote">أضف أو احذف المناطق وأنواع الشغل وأسباب الرفض حسب مشروعك؛ وتتم مزامنتها مع تبويب <code>Config</code> في الشيت.</p>
 
         <div class="grid-2">
           <div class="field">
-            <label for="seqPrefixInput">بادئة الترقيم التلقائي</label>
+            <label for="seqPrefixInput" data-i18n="seqPrefix">بادئة الترقيم التلقائي</label>
             <input id="seqPrefixInput" dir="ltr" maxlength="15" placeholder="INS-">
           </div>
           <div class="field">
             <label>&nbsp;</label>
-            <button id="savePrefixBtn" class="btn btn-lg" type="button" style="width:100%">حفظ البادئة</button>
+            <button id="savePrefixBtn" class="btn btn-lg" type="button" style="width:100%" data-i18n="savePrefix">حفظ البادئة</button>
           </div>
         </div>
 
         <div class="list-editor">
-          <h3>المناطق (Areas)</h3>
+          <h3 data-i18n="areas">المناطق</h3>
           <div id="areasEditor" class="tag-list"></div>
           <div class="input-with-btn">
-            <input id="newAreaInput" placeholder="أضف منطقة جديدة (مثال: Zone-A)">
-            <button id="addAreaBtn" class="btn" type="button">إضافة</button>
+            <input id="newAreaInput" data-i18n-placeholder="newAreaPlaceholder" placeholder="أضف منطقة جديدة (مثال: Zone-A)">
+            <button id="addAreaBtn" class="btn" type="button" data-i18n="add">إضافة</button>
           </div>
         </div>
 
         <div class="list-editor">
-          <h3>أنواع الشغل (Work Types)</h3>
+          <h3 data-i18n="workTypes">أنواع الشغل</h3>
           <div id="worksEditor" class="tag-list"></div>
           <div class="input-with-btn">
-            <input id="newWorkInput" placeholder="أضف تخصصاً (مثال: تشطيبات)">
-            <button id="addWorkBtn" class="btn" type="button">إضافة</button>
+            <input id="newWorkInput" data-i18n-placeholder="newWorkPlaceholder" placeholder="أضف نوع شغل (مثال: تشطيبات)">
+            <button id="addWorkBtn" class="btn" type="button" data-i18n="add">إضافة</button>
           </div>
         </div>
 
         <div class="list-editor">
-          <h3>الأسباب الفنية الجاهزة</h3>
+          <h3 data-i18n="presetReasons">الأسباب الفنية الجاهزة</h3>
           <div id="reasonsEditor" class="tag-list"></div>
           <div class="input-with-btn">
-            <input id="newReasonInput" placeholder="أضف سبباً سريعاً جديداً">
-            <button id="addReasonBtn" class="btn" type="button">إضافة</button>
+            <input id="newReasonInput" data-i18n-placeholder="newReasonPlaceholder" placeholder="أضف سببًا سريعًا جديدًا">
+            <button id="addReasonBtn" class="btn" type="button" data-i18n="add">إضافة</button>
           </div>
         </div>
       </div>
 
       <div class="panel">
-        <h2>النسخ الاحتياطي المحلي</h2>
+        <h2 data-i18n="localBackup">النسخ الاحتياطي المحلي</h2>
         <div class="grid-2">
-          <button id="backupBtn" class="btn btn-lg" type="button">تنزيل نسخة احتياطية JSON</button>
-          <button id="restoreBtn" class="btn btn-lg" type="button">استيراد نسخة احتياطية</button>
+          <button id="backupBtn" class="btn btn-lg" type="button" data-i18n="downloadJson">تنزيل نسخة احتياطية JSON</button>
+          <button id="restoreBtn" class="btn btn-lg" type="button" data-i18n="importBackup">استيراد نسخة احتياطية</button>
         </div>
         <input id="restoreFile" type="file" accept=".json" hidden>
         <p id="restoreStatus" class="status"></p>
@@ -384,22 +393,22 @@
   <section id="printReport" class="print-only" aria-hidden="true"></section>
 
   <!-- Bottom Tab Navigation (iOS Tab Bar Style) -->
-  <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+  <nav class="bottom-nav" data-i18n-aria="navAria" aria-label="التنقل الرئيسي">
     <button type="button" class="nav-btn active" data-page="add">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      <span>إدخال</span>
+      <span data-i18n="navEntry">إدخال</span>
     </button>
     <button type="button" class="nav-btn" data-page="log">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-      <span>السجل</span>
+      <span data-i18n="navLog">السجل</span>
     </button>
     <button type="button" class="nav-btn" data-page="analytics">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-      <span>التحليلات</span>
+      <span data-i18n="navAnalytics">التحليلات</span>
     </button>
     <button type="button" class="nav-btn" data-page="settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-      <span>المزامنة</span>
+      <span data-i18n="navSync">المزامنة</span>
     </button>
   </nav>
 
@@ -408,7 +417,7 @@
     <div class="modal-sheet">
       <div class="modal-head">
         <h3 id="historyModalTitle">سجل التعديلات</h3>
-        <button type="button" class="btn-icon close-modal" data-close="historyModal" aria-label="إغلاق">✕</button>
+        <button type="button" class="btn-icon close-modal" data-close="historyModal" data-i18n-aria="close" aria-label="إغلاق">✕</button>
       </div>
       <div id="historyModalBody" class="modal-body"></div>
     </div>
@@ -418,15 +427,15 @@
   <div id="wirModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="wirModalTitle">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3 id="wirModalTitle">إضافة / تحديث رقم WIR</h3>
-        <button type="button" class="btn-icon close-modal" data-close="wirModal" aria-label="إغلاق">✕</button>
+        <h3 id="wirModalTitle" data-i18n="wirModalTitle">إضافة / تحديث رقم WIR</h3>
+        <button type="button" class="btn-icon close-modal" data-close="wirModal" data-i18n-aria="close" aria-label="إغلاق">✕</button>
       </div>
       <div class="modal-body">
         <p id="wirModalItem" class="muted"></p>
-        <label for="quickWirInput">رقم WIR</label>
-        <input id="quickWirInput" dir="ltr" maxlength="80" placeholder="مثال: WIR-CV-104">
+        <label for="quickWirInput" data-i18n="wirNumber">رقم WIR</label>
+        <input id="quickWirInput" dir="ltr" maxlength="80" data-i18n-placeholder="wirPlaceholder" placeholder="مثال: WIR-CV-104">
         <div class="modal-actions">
-          <button id="saveQuickWirBtn" class="primary" type="button">حفظ WIR</button>
+          <button id="saveQuickWirBtn" class="primary" type="button" data-i18n="saveWir">حفظ WIR</button>
         </div>
       </div>
     </div>
@@ -436,18 +445,18 @@
   <div id="reportModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3 id="reportModalTitle">تقرير استلامات الموقع (واتساب)</h3>
-        <button type="button" class="btn-icon close-modal" data-close="reportModal" aria-label="إغلاق">✕</button>
+        <h3 id="reportModalTitle" data-i18n="reportModalTitle">تقرير استلامات الموقع (واتساب)</h3>
+        <button type="button" class="btn-icon close-modal" data-close="reportModal" data-i18n-aria="close" aria-label="إغلاق">✕</button>
       </div>
       <div class="modal-body">
         <div class="segmented" style="margin-bottom:10px">
-          <button type="button" class="seg-btn active" data-report-mode="today">تقرير اليوم</button>
-          <button type="button" class="seg-btn" data-report-mode="filtered">حسب الفلتر الحالي</button>
+          <button type="button" class="seg-btn active" data-report-mode="today" data-i18n="todayReport">تقرير اليوم</button>
+          <button type="button" class="seg-btn" data-report-mode="filtered" data-i18n="currentFilter">حسب الفلتر الحالي</button>
         </div>
         <textarea id="reportText" class="report-textarea" rows="11"></textarea>
         <div class="grid-2" style="margin-top:10px">
-          <button id="copyReportBtn" class="primary" type="button" style="margin-top:0">نسخ النص</button>
-          <a id="whatsappShareLink" class="btn btn-success btn-lg share-wa-btn" target="_blank" rel="noopener">إرسال عبر واتساب ↗</a>
+          <button id="copyReportBtn" class="primary" type="button" style="margin-top:0" data-i18n="copyText">نسخ النص</button>
+          <a id="whatsappShareLink" class="btn btn-success btn-lg share-wa-btn" target="_blank" rel="noopener" data-i18n="sendWhatsapp">إرسال عبر واتساب ↗</a>
         </div>
       </div>
     </div>

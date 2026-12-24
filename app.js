@@ -8,19 +8,640 @@
 
   const DEFAULT_CONFIG = {
     areas: ["IC-01", "IC-02", "IC-03", "Link-01", "Link-02", "Link-03", "Link-04"],
-    works: ["سيفيل", "إنشائي", "ميكانيكا", "كهرباء", "طرق", "كوبري", "تحويلة", "أخرى"],
+    works: ["Civil", "Structural", "Mechanical", "Electrical", "Roads", "Bridge", "Diversion", "Other"],
     reasons: [
-      "فرق في المناسيب",
-      "إعادة دك واختبار",
-      "عدم مطابقة اللوحات المعتمدة",
-      "بانتظار تقرير المختبر",
-      "عدم جاهزية الموقع"
+      "Level discrepancy",
+      "Re-compaction and retest",
+      "Not matching approved drawings",
+      "Awaiting lab report",
+      "Site not ready"
     ],
     seqPrefix: "INS-",
     updatedAt: ""
   };
 
   const RESULTS = ["Approved", "Rejected", "Pending", "Comments"];
+
+  // ---------------------------------------------------------------------------
+  // Bilingual UI (Arabic / English)
+  // - Default language: Arabic (owner's language) when no saved choice exists.
+  // - The choice is saved in localStorage under LANG_KEY and restored on open.
+  // - Classified values are stored canonically in English (work / result /
+  //   WIR status / photo status); display is translated via the maps below,
+  //   and legacy Arabic values coming from the sheet/local cache are mapped
+  //   back to the canonical English value (reverse maps) before filtering.
+  // ---------------------------------------------------------------------------
+  const LANG_KEY = "inspection-tracker-lang";
+  let lang = "ar";
+  try {
+    const savedLang = localStorage.getItem(LANG_KEY);
+    if (savedLang === "ar" || savedLang === "en") lang = savedLang;
+  } catch { /* storage unavailable: keep Arabic default */ }
+
+  const I18N = {
+    ar: {
+      docTitle: "تراكر استلامات الموقع V5",
+      metaDescription: "تطبيق ميداني لتسجيل ومتابعة استلامات الموقع وأرقام WIR، يعمل بدون إنترنت ويزامن مع Google Sheets",
+      appTitle: "تراكر استلامات الموقع",
+      subtitle: "الإصدار الميداني V5 • PWA",
+      brandAlt: "أيقونة التطبيق",
+      syncPillTitle: "حالة المزامنة — اضغط للمزامنة",
+      langToggleAria: "تبديل اللغة",
+      localMode: "وضع محلي",
+      iosTitle: "ثبّت التطبيق على شاشة الآيفون",
+      iosBody: "اضغط على زر المشاركة <strong>(↑)</strong> أسفل Safari ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong> ليفتح كتطبيق مستقل ويعمل بدون إنترنت.",
+      close: "إغلاق",
+      offlineText: "أنت تعمل حاليًا بدون إنترنت — يتم حفظ التغييرات محليًا وستتم مزامنتها تلقائيًا عند عودة الشبكة.",
+      newInspection: "استلام جديد",
+      editInspection: "تعديل استلام",
+      editWord: "تعديل",
+      copyLast: "نسخ آخر استلام",
+      copyLastTitle: "نسخ المنطقة ونوع الشغل والمقاول من آخر استلام",
+      cancelEdit: "إلغاء التعديل",
+      dateTime: "التاريخ والوقت *",
+      area: "المنطقة",
+      areaReq: "المنطقة *",
+      selectArea: "اختر المنطقة",
+      workType: "نوع الشغل",
+      workTypeReq: "نوع الشغل *",
+      item: "بند الاستلام",
+      itemReq: "بند الاستلام *",
+      itemPlaceholder: "مثال: استلام نجارة وحدادة القواعد",
+      result: "النتيجة",
+      resultReq: "نتيجة الاستلام *",
+      technicalReason: "السبب الفني",
+      reasonPlaceholder: "اكتب السبب الفني أو اختر من الاختصارات أعلاه...",
+      siteComment: "تعليقك على الموقع",
+      siteCommentShort: "تعليق الموقع",
+      siteCommentPlaceholder: "التوجيه أو الإجراء التصحيحي المطلوب في الموقع...",
+      contractor: "المقاول",
+      contractorReq: "المقاول *",
+      contractorPlaceholder: "اسم المقاول",
+      wirNumber: "رقم WIR",
+      optional: "(اختياري)",
+      refNo: "الرقم المرجعي",
+      ref: "المرجع",
+      detailsNotes: "التفاصيل والملاحظات",
+      notes: "ملاحظات",
+      notesPlaceholder: "ملاحظات إضافية، محطة، منسوب...",
+      saveInspection: "حفظ الاستلام ✓",
+      saveChanges: "حفظ التعديلات ✓",
+      logAria: "سجل الاستلامات",
+      dateFilterAria: "تصفية حسب التاريخ",
+      all: "الكل",
+      today: "اليوم",
+      last7: "آخر 7 أيام",
+      thisMonth: "هذا الشهر",
+      lastMonth: "آخر شهر",
+      customRange: "نطاق مخصص",
+      fromDate: "من تاريخ",
+      toDate: "إلى تاريخ",
+      wirStatus: "حالة WIR",
+      withWir: "بـ WIR",
+      withoutWir: "بدون WIR",
+      searchPlaceholder: "ابحث بالرقم المرجعي، البند، المقاول، WIR أو الملاحظات...",
+      clear: "مسح",
+      logTitle: "سجل الاستلامات",
+      whatsappReport: "تقرير واتساب",
+      printPdf: "طباعة PDF",
+      analyticsAria: "التحليلات والتقارير",
+      analyticsTitle: "ملخص الأداء والتحليلات",
+      analyticsScopeAria: "نطاق التحليلات",
+      filteredResults: "نتائج الفلتر",
+      allRecords: "كل السجلات",
+      analyticsDateAria: "النطاق التاريخي للتحليلات",
+      total: "الإجمالي",
+      approved: "معتمد",
+      rejected: "مرفوض",
+      pendingComments: "معلق/ملاحظات",
+      overallRate: "معدل الاعتماد الكلي",
+      byArea: "التوزيع حسب المنطقة",
+      byWork: "التوزيع حسب نوع الشغل",
+      contractorSummary: "ملخص أداء المقاولين",
+      enteredByTitle: "إدخالات كل مُدخل",
+      shareExportTitle: "مشاركة التقرير اليومي والتصدير",
+      shareExportNote: "يتم إنشاء التقارير والتصدير بناءً على نطاق التحليلات والنطاق التاريخي المختارين أعلاه، وتشمل صور الاستلام في PDF وروابطها في Excel وCSV، وبلغة الواجهة الحالية.",
+      whatsappReady: "تقرير واتساب جاهز للمشاركة",
+      printSavePdf: "طباعة / حفظ تقرير PDF",
+      downloadExcel: "تنزيل Excel منسق (.xls)",
+      downloadCsv: "تنزيل CSV",
+      settingsAria: "المزامنة والإعدادات",
+      syncTitle: "مزامنة Google Sheets V3/V4",
+      waitingSync: "بانتظار المزامنة: {n}",
+      syncIntro: "اربط التطبيق بشيت <strong>Inspection tracker</strong> عبر رابط Web App من Apps Script ومفتاح الحماية <code>TRACKER_TOKEN</code>. عند انقطاع الشبكة في الموقع تُحفظ التغييرات في طابور انتظار وتُرفع تلقائيًا فور عودة الاتصال.",
+      enteredByLabel: "اسم المُدخل (إلزامي)",
+      enteredByPlaceholder: "اكتب اسمك مرة واحدة — يُحفظ على هذا الجهاز",
+      enteredByNote: "كل سجل تدخله أو تعدّله يتسجل باسمك في الشيت وسجل التعديلات، عشان كل واحد يعرف هو دخل إيه.",
+      webAppUrl: "رابط Web App URL",
+      tokenLabel: "مفتاح الحماية (TRACKER_TOKEN)",
+      tokenPlaceholder: "24 حرفًا على الأقل",
+      show: "إظهار",
+      hide: "إخفاء",
+      saveSyncNow: "حفظ ومزامنة الآن",
+      fetchRefresh: "↻ جلب وتحديث السجلات",
+      uploadAll: "⬆ رفع كل السجلات للشيت",
+      disconnect: "فصل الربط",
+      customizeTitle: "تخصيص القوائم والترقيم",
+      restoreDefaults: "استعادة الافتراضي",
+      customizeNote: "أضف أو احذف المناطق وأنواع الشغل وأسباب الرفض حسب مشروعك؛ وتتم مزامنتها مع تبويب <code>Config</code> في الشيت.",
+      seqPrefix: "بادئة الترقيم التلقائي",
+      savePrefix: "حفظ البادئة",
+      areas: "المناطق",
+      newAreaPlaceholder: "أضف منطقة جديدة (مثال: Zone-A)",
+      add: "إضافة",
+      workTypes: "أنواع الشغل",
+      newWorkPlaceholder: "أضف نوع شغل (مثال: تشطيبات)",
+      presetReasons: "الأسباب الفنية الجاهزة",
+      newReasonPlaceholder: "أضف سببًا سريعًا جديدًا",
+      localBackup: "النسخ الاحتياطي المحلي",
+      downloadJson: "تنزيل نسخة احتياطية JSON",
+      importBackup: "استيراد نسخة احتياطية",
+      navAria: "التنقل الرئيسي",
+      navEntry: "إدخال",
+      navLog: "السجل",
+      navAnalytics: "التحليلات",
+      navSync: "المزامنة",
+      wirModalTitle: "إضافة / تحديث رقم WIR",
+      wirPlaceholder: "مثال: WIR-CV-104",
+      saveWir: "حفظ WIR",
+      reportModalTitle: "تقرير استلامات الموقع (واتساب)",
+      todayReport: "تقرير اليوم",
+      currentFilter: "حسب الفلتر الحالي",
+      copyText: "نسخ النص",
+      sendWhatsapp: "إرسال عبر واتساب ↗",
+      // dynamic messages
+      localSaveFailed: "فشل الحفظ المحلي — تحقق من مساحة المتصفح.",
+      enterNameFirst: "اكتب اسم المُدخل أولًا في تبويب المزامنة.",
+      syncing: "جاري المزامنة...",
+      offlineN: "بدون إنترنت ({n})",
+      waitingUploadN: "بانتظار الرفع ({n})",
+      connectionFailed: "تعذر الاتصال",
+      connectedSynced: "متصل • متزامن",
+      serverRejected: "رفض السيرفر",
+      serverRejectedMsg: "رفض السيرفر الطلب: {error}",
+      unknownError: "خطأ غير معروف",
+      connectionLost: "انقطع الاتصال",
+      connectFailed: "تعذر الاتصال بالسيرفر: {error}",
+      uploadingN: "رفع {n} عملية...",
+      versionConflict: "تعارض نسخة في سجل: اسحب للتحديث",
+      enterUrlToken: "أدخل رابط Web App URL ومفتاح TRACKER_TOKEN (24 حرفًا على الأقل) أولًا.",
+      noInternet: "لا يوجد اتصال بالإنترنت حاليًا. ستتم المزامنة تلقائيًا عند عودة الشبكة.",
+      fetching: "جاري جلب السجلات والإعدادات من Google Sheets...",
+      syncedOk: "تمت المزامنة بنجاح ({n} سجل).",
+      rejectionReason: "سبب الرفض *",
+      deferralReason: "سبب التأجيل *",
+      technicalComment: "الملاحظة الفنية *",
+      deleteAria: "حذف {value}",
+      keepOneItem: "يجب أن يبقى عنصر واحد على الأقل.",
+      listUpdated: "تم تحديث القائمة.",
+      noMatch: "لا توجد استلامات مطابقة للفلاتر الحالية.",
+      enteredBy: "أدخله",
+      lastEditedBy: "آخر تعديل",
+      sitePhotos: "صور الموقع",
+      photos: "الصور",
+      historyEvents: "السجل: {n} حدث",
+      editWir: "تعديل WIR",
+      addWir: "＋ إضافة WIR",
+      approvedBtn: "✓ اعتماد",
+      duplicate: "تكرار",
+      history: "السجل",
+      delete: "حذف",
+      noData: "لا توجد بيانات.",
+      noDataYet: "لا توجد بيانات بعد.",
+      unspecified: "غير محدد",
+      approvalRate: "نسبة الاعتماد",
+      noContractorData: "لا توجد بيانات مقاولين مطابقة.",
+      noNameLegacy: "بدون اسم (سجلات قديمة)",
+      entries: "الإدخالات",
+      noEntriesYet: "لا توجد إدخالات بعد.",
+      savedLocalConflict: "تم الحفظ محليًا، تعارض/رفض في الشيت: {error}",
+      selectWorkResult: "اختر نوع الشغل ونتيجة الاستلام أولًا.",
+      reasonRequired: "السبب الفني إجباري عند عدم الاعتماد.",
+      completeRequired: "أكمل الحقول الإجبارية (التاريخ، المنطقة، البند، المقاول).",
+      savedSyncing: "تم حفظ {seq}، جاري المزامنة ✓",
+      savedLocally: "تم حفظ {seq} محليًا ✓",
+      saved: "تم حفظ {seq}",
+      noPrevious: "لا يوجد استلام سابق للنسخ منه.",
+      copiedLast: "تم نسخ المنطقة ونوع الشغل والمقاول.",
+      copiedNew: "تم نسخ بيانات البند كاستلام جديد.",
+      confirmApprove: "تحويل ({name}) إلى معتمد؟",
+      approvedToast: "تم الاعتماد ✓",
+      historyTitleSeq: "سجل التعديلات — {name}",
+      histCreate: "إنشاء الاستلام",
+      histApprove: "تحويل إلى معتمد",
+      histWir: "تحديث رقم WIR",
+      histEdit: "تعديل البيانات",
+      by: "بواسطة",
+      reason: "السبب",
+      comment: "التعليق",
+      noHistory: "لا يوجد سجل تغييرات سابق لهذا الاستلام.",
+      confirmDelete: "حذف ({name}) نهائيًا؟",
+      deleted: "تم حذف الاستلام.",
+      wirUpdated: "تم تحديث رقم WIR ✓",
+      waDailyTitle: "📋 *تقرير استلامات الموقع اليومي* ({date})",
+      waSummaryTitle: "📋 *ملخص استلامات الموقع* ({n} بند)",
+      waTotal: "• الإجمالي: *{n}*",
+      waApproved: "• ✅ معتمد: *{n}*",
+      waRejected: "• ❌ مرفوض: *{n}*",
+      waPending: "• ⏳ معلق/ملاحظات: *{n}*",
+      waNoWir: "• 📄 بدون رقم WIR: *{n}*",
+      waApprovedItems: "✅ *البنود المعتمدة:*",
+      waRejectedItems: "❌ *البنود المرفوضة:*",
+      waPendingItems: "⏳ *بنود معلقة / بملاحظات:*",
+      waReason: "*السبب:*",
+      waPhotos: "صور: {n}",
+      noInspectionsRange: "لا توجد استلامات مسجلة في هذا النطاق.",
+      reportCopied: "تم نسخ التقرير ✓",
+      noRecordsRange: "لا توجد سجلات في النطاق التاريخي المختار.",
+      printTitle: "تقرير استلامات الموقع",
+      printed: "تاريخ الطباعة",
+      range: "النطاق",
+      items: "عدد البنود",
+      date: "التاريخ",
+      reasonNotes: "السبب الفني / الملاحظات",
+      noPhotos: "بدون صور",
+      version: "النسخة",
+      photoCount: "عدد الصور",
+      photoStatus: "حالة الصور",
+      photoLinks: "روابط الصور",
+      emailDate: "تاريخ إيميل المقاول",
+      dateSource: "مصدر التاريخ",
+      csvDownloaded: "تم تنزيل ملف CSV ✓",
+      excelDownloaded: "تم تنزيل ملف Excel المنسق ✓",
+      photoN: "صورة {n}",
+      photoAlt: "صورة الاستلام {n}",
+      jsonDownloaded: "تم تنزيل النسخة الاحتياطية JSON ✓",
+      invalidFile: "ملف غير صالح",
+      confirmMerge: "دمج {n} سجل مع السجلات الحالية؟",
+      mergedOk: "تم دمج السجلات بنجاح (الإجمالي: {n}).",
+      importFailed: "تعذر استيراد الملف — تأكد أنه ملف JSON صحيح.",
+      enterNameBeforeSave: "اكتب اسم المُدخل أولًا — إلزامي قبل الحفظ والمزامنة.",
+      urlMustStart: "رابط Web App URL يجب أن يبدأ بـ https://script.google.com/",
+      tokenMin: "مفتاح TRACKER_TOKEN يجب أن يكون 24 حرفًا على الأقل.",
+      saveUrlTokenFirst: "احفظ رابط Web App URL ومفتاح TRACKER_TOKEN أولًا.",
+      confirmUploadAll: "رفع {n} سجل محلي إلى Google Sheets؟",
+      uploadComplete: "اكتمل الرفع: {ok} نجح، {fail} تعارض/فشل.",
+      confirmDisconnect: "فصل الربط مع Google Sheets؟ ستبقى السجلات المحلية محفوظة.",
+      disconnected: "تم فصل الربط.",
+      itemExists: "العنصر موجود بالفعل.",
+      confirmRestore: "استعادة المناطق وأنواع الشغل وأسباب الرفض الافتراضية؟",
+      enteredByNameToast: "اسم المُدخل: {name}",
+      rangeWarning: "تنبيه: تاريخ البداية بعد تاريخ النهاية",
+      allDates: "كل التواريخ",
+      fromTo: "من {from} إلى {to}",
+      startWord: "البداية",
+      todayWord: "اليوم",
+      recordsWord: "{n} سجل"
+    },
+    en: {
+      docTitle: "Site Inspection Tracker V5",
+      metaDescription: "Field app to record and track site inspections and WIR numbers, works offline and syncs with Google Sheets",
+      appTitle: "Site Inspection Tracker",
+      subtitle: "Field edition V5 • PWA",
+      brandAlt: "App icon",
+      syncPillTitle: "Sync status — tap to sync",
+      langToggleAria: "Switch language",
+      localMode: "Local mode",
+      iosTitle: "Install the app on your iPhone home screen",
+      iosBody: "Tap the Share button <strong>(↑)</strong> at the bottom of Safari, then choose <strong>\"Add to Home Screen\"</strong> so it opens as a standalone app and works offline.",
+      close: "Close",
+      offlineText: "You are currently offline — changes are saved locally and will sync automatically when the network returns.",
+      newInspection: "New Inspection",
+      editInspection: "Edit Inspection",
+      editWord: "Edit",
+      copyLast: "Copy last entry",
+      copyLastTitle: "Copy area, work type and contractor from the last inspection",
+      cancelEdit: "Cancel edit",
+      dateTime: "Date & time *",
+      area: "Area",
+      areaReq: "Area *",
+      selectArea: "Select area",
+      workType: "Work type",
+      workTypeReq: "Work type *",
+      item: "Inspection item",
+      itemReq: "Inspection item *",
+      itemPlaceholder: "e.g. Formwork and rebar inspection for footings",
+      result: "Result",
+      resultReq: "Inspection result *",
+      technicalReason: "Technical reason",
+      reasonPlaceholder: "Type the technical reason or pick a shortcut above...",
+      siteComment: "Your site comment",
+      siteCommentShort: "Site comment",
+      siteCommentPlaceholder: "Direction or corrective action required on site...",
+      contractor: "Contractor",
+      contractorReq: "Contractor *",
+      contractorPlaceholder: "Contractor name",
+      wirNumber: "WIR number",
+      optional: "(optional)",
+      refNo: "Reference no.",
+      ref: "Ref",
+      detailsNotes: "Details & notes",
+      notes: "Notes",
+      notesPlaceholder: "Additional notes, chainage, level...",
+      saveInspection: "Save inspection ✓",
+      saveChanges: "Save changes ✓",
+      logAria: "Inspection log",
+      dateFilterAria: "Filter by date",
+      all: "All",
+      today: "Today",
+      last7: "Last 7 days",
+      thisMonth: "This month",
+      lastMonth: "Last month",
+      customRange: "Custom range",
+      fromDate: "From date",
+      toDate: "To date",
+      wirStatus: "WIR status",
+      withWir: "With WIR",
+      withoutWir: "Without WIR",
+      searchPlaceholder: "Search by reference, item, contractor, WIR or notes...",
+      clear: "Clear",
+      logTitle: "Inspection Log",
+      whatsappReport: "WhatsApp report",
+      printPdf: "Print PDF",
+      analyticsAria: "Analytics and reports",
+      analyticsTitle: "Performance summary & analytics",
+      analyticsScopeAria: "Analytics scope",
+      filteredResults: "Filtered results",
+      allRecords: "All records",
+      analyticsDateAria: "Analytics date range",
+      total: "Total",
+      approved: "Approved",
+      rejected: "Rejected",
+      pendingComments: "Pending/Comments",
+      overallRate: "Overall approval rate",
+      byArea: "Breakdown by area",
+      byWork: "Breakdown by work type",
+      contractorSummary: "Contractor performance summary",
+      enteredByTitle: "Entries by entered-by",
+      shareExportTitle: "Share daily report & export",
+      shareExportNote: "Reports and exports are generated from the analytics scope and date range selected above, include inspection photos in the PDF and their links in Excel and CSV, and use the current interface language.",
+      whatsappReady: "WhatsApp report ready to share",
+      printSavePdf: "Print / save PDF report",
+      downloadExcel: "Download formatted Excel (.xls)",
+      downloadCsv: "Download CSV",
+      settingsAria: "Sync and settings",
+      syncTitle: "Google Sheets sync V3/V4",
+      waitingSync: "Waiting to sync: {n}",
+      syncIntro: "Link the app to the <strong>Inspection tracker</strong> sheet via the Apps Script Web App URL and the <code>TRACKER_TOKEN</code> security key. When the network drops on site, changes are kept in a waiting queue and uploaded automatically as soon as the connection returns.",
+      enteredByLabel: "Entered-by name (required)",
+      enteredByPlaceholder: "Type your name once — saved on this device",
+      enteredByNote: "Every record you enter or edit is logged under your name in the sheet and the edit history, so everyone knows who entered what.",
+      webAppUrl: "Web App URL",
+      tokenLabel: "Security key (TRACKER_TOKEN)",
+      tokenPlaceholder: "At least 24 characters",
+      show: "Show",
+      hide: "Hide",
+      saveSyncNow: "Save & sync now",
+      fetchRefresh: "↻ Fetch & refresh records",
+      uploadAll: "⬆ Upload all records to the sheet",
+      disconnect: "Disconnect",
+      customizeTitle: "Customize lists & numbering",
+      restoreDefaults: "Restore defaults",
+      customizeNote: "Add or remove areas, work types and rejection reasons for your project; they sync with the <code>Config</code> tab in the sheet.",
+      seqPrefix: "Auto-numbering prefix",
+      savePrefix: "Save prefix",
+      areas: "Areas",
+      newAreaPlaceholder: "Add a new area (e.g. Zone-A)",
+      add: "Add",
+      workTypes: "Work Types",
+      newWorkPlaceholder: "Add a work type (e.g. Finishes)",
+      presetReasons: "Preset technical reasons",
+      newReasonPlaceholder: "Add a new quick reason",
+      localBackup: "Local backup",
+      downloadJson: "Download JSON backup",
+      importBackup: "Import backup",
+      navAria: "Main navigation",
+      navEntry: "Entry",
+      navLog: "Log",
+      navAnalytics: "Analytics",
+      navSync: "Sync",
+      wirModalTitle: "Add / update WIR number",
+      wirPlaceholder: "e.g. WIR-CV-104",
+      saveWir: "Save WIR",
+      reportModalTitle: "Site inspection report (WhatsApp)",
+      todayReport: "Today's report",
+      currentFilter: "Current filter",
+      copyText: "Copy text",
+      sendWhatsapp: "Send via WhatsApp ↗",
+      localSaveFailed: "Local save failed — check browser storage.",
+      enterNameFirst: "Enter your entered-by name first in the Sync tab.",
+      syncing: "Syncing...",
+      offlineN: "Offline ({n})",
+      waitingUploadN: "Waiting to upload ({n})",
+      connectionFailed: "Connection failed",
+      connectedSynced: "Connected • Synced",
+      serverRejected: "Server rejected",
+      serverRejectedMsg: "The server rejected the request: {error}",
+      unknownError: "Unknown error",
+      connectionLost: "Connection lost",
+      connectFailed: "Could not connect to the server: {error}",
+      uploadingN: "Uploading {n} operation(s)...",
+      versionConflict: "Version conflict on a record: pull to refresh",
+      enterUrlToken: "Enter the Web App URL and TRACKER_TOKEN (at least 24 characters) first.",
+      noInternet: "No internet connection right now. Sync will run automatically when the network returns.",
+      fetching: "Fetching records and settings from Google Sheets...",
+      syncedOk: "Synced successfully ({n} records).",
+      rejectionReason: "Rejection reason *",
+      deferralReason: "Reason for deferral *",
+      technicalComment: "Technical comment *",
+      deleteAria: "Delete {value}",
+      keepOneItem: "At least one item must remain.",
+      listUpdated: "List updated.",
+      noMatch: "No inspections match the current filters.",
+      enteredBy: "Entered by",
+      lastEditedBy: "Last edited by",
+      sitePhotos: "Site photos",
+      photos: "Photos",
+      historyEvents: "History: {n} events",
+      editWir: "Edit WIR",
+      addWir: "＋ Add WIR",
+      approvedBtn: "✓ Approved",
+      duplicate: "Duplicate",
+      history: "History",
+      delete: "Delete",
+      noData: "No data.",
+      noDataYet: "No data yet.",
+      unspecified: "Unspecified",
+      approvalRate: "Approval rate",
+      noContractorData: "No matching contractor data.",
+      noNameLegacy: "No name (legacy records)",
+      entries: "Entries",
+      noEntriesYet: "No entries yet.",
+      savedLocalConflict: "Saved locally; conflict/rejection in the sheet: {error}",
+      selectWorkResult: "Select the work type and inspection result first.",
+      reasonRequired: "A technical reason is required when not approved.",
+      completeRequired: "Complete the required fields (date, area, item, contractor).",
+      savedSyncing: "Saved {seq}, syncing ✓",
+      savedLocally: "Saved {seq} locally ✓",
+      saved: "Saved {seq}",
+      noPrevious: "No previous inspection to copy from.",
+      copiedLast: "Copied area, work type and contractor.",
+      copiedNew: "Item details copied as a new inspection.",
+      confirmApprove: "Convert ({name}) to Approved?",
+      approvedToast: "Approved ✓",
+      historyTitleSeq: "Edit history — {name}",
+      histCreate: "Inspection created",
+      histApprove: "Converted to Approved",
+      histWir: "WIR number updated",
+      histEdit: "Details edited",
+      by: "By",
+      reason: "Reason",
+      comment: "Comment",
+      noHistory: "No previous change history for this inspection.",
+      confirmDelete: "Permanently delete ({name})?",
+      deleted: "Inspection deleted.",
+      wirUpdated: "WIR number updated ✓",
+      waDailyTitle: "📋 *Daily Site Inspection Report* ({date})",
+      waSummaryTitle: "📋 *Site Inspection Summary* ({n} items)",
+      waTotal: "• Total: *{n}*",
+      waApproved: "• ✅ Approved: *{n}*",
+      waRejected: "• ❌ Rejected: *{n}*",
+      waPending: "• ⏳ Pending/Comments: *{n}*",
+      waNoWir: "• 📄 Without WIR number: *{n}*",
+      waApprovedItems: "✅ *Approved items:*",
+      waRejectedItems: "❌ *Rejected items:*",
+      waPendingItems: "⏳ *Pending / comments items:*",
+      waReason: "*Reason:*",
+      waPhotos: "Photos: {n}",
+      noInspectionsRange: "No inspections recorded in this range.",
+      reportCopied: "Report copied ✓",
+      noRecordsRange: "No records in the selected date range.",
+      printTitle: "Site Inspection Report",
+      printed: "Printed",
+      range: "Range",
+      items: "Items",
+      date: "Date",
+      reasonNotes: "Technical reason / notes",
+      noPhotos: "No photos",
+      version: "Version",
+      photoCount: "Photo count",
+      photoStatus: "Photo status",
+      photoLinks: "Photo links",
+      emailDate: "Contractor email date",
+      dateSource: "Date source",
+      csvDownloaded: "CSV file downloaded ✓",
+      excelDownloaded: "Formatted Excel file downloaded ✓",
+      photoN: "Photo {n}",
+      photoAlt: "Inspection photo {n}",
+      jsonDownloaded: "JSON backup downloaded ✓",
+      invalidFile: "Invalid file",
+      confirmMerge: "Merge {n} records with the current records?",
+      mergedOk: "Records merged successfully (total: {n}).",
+      importFailed: "Could not import the file — make sure it is a valid JSON file.",
+      enterNameBeforeSave: "Enter your entered-by name first — required before saving and syncing.",
+      urlMustStart: "The Web App URL must start with https://script.google.com/",
+      tokenMin: "The TRACKER_TOKEN key must be at least 24 characters.",
+      saveUrlTokenFirst: "Save the Web App URL and TRACKER_TOKEN first.",
+      confirmUploadAll: "Upload {n} local records to Google Sheets?",
+      uploadComplete: "Upload complete: {ok} succeeded, {fail} conflict/failed.",
+      confirmDisconnect: "Disconnect from Google Sheets? Local records will be kept.",
+      disconnected: "Disconnected.",
+      itemExists: "Item already exists.",
+      confirmRestore: "Restore the default areas, work types and rejection reasons?",
+      enteredByNameToast: "Entered-by name: {name}",
+      rangeWarning: "Warning: start date is after end date",
+      allDates: "All dates",
+      fromTo: "From {from} to {to}",
+      startWord: "start",
+      todayWord: "today",
+      recordsWord: "{n} records"
+    }
+  };
+
+  function t(key, vars) {
+    let s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    if (vars) {
+      Object.keys(vars).forEach((k) => { s = s.split(`{${k}}`).join(String(vars[k])); });
+    }
+    return s;
+  }
+
+  // Canonical (English, stored) -> Arabic display, per classified field.
+  const VALUE_AR = {
+    work: {
+      Civil: "سيفيل", Structural: "إنشائي", Mechanical: "ميكانيكا",
+      Electrical: "كهرباء", Roads: "طرق", Bridge: "كوبري",
+      Diversion: "تحويلة", Other: "أخرى"
+    },
+    result: {
+      Approved: "معتمد", Pending: "معلق", Rejected: "مرفوض", Comments: "ملاحظات"
+    },
+    wirStatus: { "With WIR": "بـ WIR", "Without WIR": "بدون WIR" },
+    photoStatus: {
+      "With photos": "بصور", "Photos attached": "صور مرفقة", "No photos": "بدون صور"
+    },
+    reason: {
+      "Level discrepancy": "فرق في المناسيب",
+      "Re-compaction and retest": "إعادة دك واختبار",
+      "Not matching approved drawings": "عدم مطابقة اللوحات المعتمدة",
+      "Awaiting lab report": "بانتظار تقرير المختبر",
+      "Site not ready": "عدم جاهزية الموقع"
+    },
+    dateSource: {
+      "Email date": "تاريخ الإيميل",
+      "Contractor email date": "تاريخ إيميل المقاول",
+      "Inspection report date": "تاريخ تقرير الاستلام",
+      "Report date": "تاريخ التقرير",
+      "WIR report date": "تاريخ تقرير WIR"
+    }
+  };
+  // Extra legacy Arabic variants -> canonical English (reverse recognition).
+  const VALUE_LEGACY_EXTRA = {
+    work: { "مدني": "Civil", "انشائي": "Structural", "ميكانيكي": "Mechanical", "كهربائي": "Electrical", "كباري": "Bridge", "تحويلات": "Diversion", "اخرى": "Other" },
+    result: { "مقبول": "Approved", "اعتماد": "Approved", "رفض": "Rejected", "قيد الانتظار": "Pending", "قيد المراجعة": "Pending", "تعليقات": "Comments", "بملاحظات": "Comments" },
+    wirStatus: { "مع WIR": "With WIR", "يوجد WIR": "With WIR", "لا يوجد WIR": "Without WIR" },
+    photoStatus: { "يوجد صور": "With photos", "لا توجد صور": "No photos" },
+    reason: {},
+    dateSource: { "تاريخ الايميل": "Email date" }
+  };
+  // English spelling variants -> one canonical stored value.
+  const VALUE_ALIAS = {
+    photoStatus: { "Has photos": "With photos", "Without photos": "No photos", "No photo": "No photos" }
+  };
+  const VALUE_REVERSE = {};
+  Object.keys(VALUE_AR).forEach((kind) => {
+    VALUE_REVERSE[kind] = {};
+    Object.entries(VALUE_AR[kind]).forEach(([en, ar]) => { VALUE_REVERSE[kind][ar] = en; });
+    Object.assign(VALUE_REVERSE[kind], VALUE_LEGACY_EXTRA[kind] || {});
+  });
+
+  // Any stored value (English canonical or legacy Arabic) -> canonical English.
+  function canonValue(kind, value) {
+    const v = String(value ?? "").trim();
+    if (!v) return v;
+    if (VALUE_ALIAS[kind] && VALUE_ALIAS[kind][v]) return VALUE_ALIAS[kind][v];
+    if (VALUE_AR[kind] && Object.prototype.hasOwnProperty.call(VALUE_AR[kind], v)) return v;
+    if (VALUE_REVERSE[kind] && VALUE_REVERSE[kind][v]) return VALUE_REVERSE[kind][v];
+    return v; // custom / free value: keep as stored
+  }
+  // Stored value -> display text in the current language.
+  function displayValue(kind, value) {
+    const canon = canonValue(kind, value);
+    if (lang === "ar" && VALUE_AR[kind] && VALUE_AR[kind][canon]) return VALUE_AR[kind][canon];
+    return canon;
+  }
+  const displayWork = (v) => displayValue("work", v);
+  const displayResult = (v) => displayValue("result", v);
+
+  // Normalize classified fields of one record to canonical English storage.
+  function normalizeRecord(r) {
+    if (!r || typeof r !== "object") return r;
+    r.work = canonValue("work", r.work);
+    r.result = canonValue("result", r.result);
+    if (r.wirStatus) r.wirStatus = canonValue("wirStatus", r.wirStatus);
+    else r.wirStatus = String(r.wir || "").trim() ? "With WIR" : "Without WIR";
+    if (r.photoStatus) r.photoStatus = canonValue("photoStatus", r.photoStatus);
+    if (r.dateSource) r.dateSource = canonValue("dateSource", r.dateSource);
+    if (Array.isArray(r.history)) {
+      r.history.forEach((h) => { if (h && h.result) h.result = canonValue("result", h.result); });
+    }
+    return r;
+  }
+  function normalizeRecords(list) {
+    (list || []).forEach(normalizeRecord);
+    return list;
+  }
+
 
   const $ = (id) => document.getElementById(id);
 
@@ -55,6 +676,12 @@
   if (!Array.isArray(config.works) || !config.works.length) config.works = [...DEFAULT_CONFIG.works];
   if (!Array.isArray(config.reasons)) config.reasons = [...DEFAULT_CONFIG.reasons];
   if (!config.seqPrefix) config.seqPrefix = "INS-";
+  // Legacy Arabic classified values cached in local config (work types /
+  // preset reasons) are mapped to the canonical English stored values.
+  config.works = [...new Set(config.works.map((v) => canonValue("work", v)))];
+  config.reasons = [...new Set(config.reasons.map((v) => canonValue("reason", v)))];
+  // Same for locally cached records (work / result / WIR & photo status).
+  normalizeRecords(records);
 
   let syncQueue = loadJSON(QUEUE_KEY, []);
   if (!Array.isArray(syncQueue)) syncQueue = [];
@@ -111,7 +738,7 @@
       localStorage.setItem(QUEUE_KEY, JSON.stringify(syncQueue));
       return true;
     } catch {
-      showToast("فشل الحفظ المحلي — تحقق من مساحة المتصفح.", true);
+      showToast(t("localSaveFailed"), true);
       return false;
     }
   }
@@ -143,7 +770,7 @@
     try {
       const d = new Date(isoOrLocal);
       if (Number.isNaN(d.getTime())) return String(isoOrLocal).replace("T", " ");
-      return d.toLocaleString("ar-SA", {
+      return d.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -183,7 +810,7 @@
   function requireEnteredBy() {
     const name = currentEnteredBy();
     if (!name) {
-      showToast("اكتب اسم المُدخل أولاً في تبويب المزامنة.", true);
+      showToast(t("enterNameFirst"), true);
       navigateTo("settings");
       const input = document.getElementById("enteredByName");
       if (input) setTimeout(() => input.focus(), 60);
@@ -207,30 +834,30 @@
 
     if (syncQueue.length > 0) {
       queueBadge.hidden = false;
-      queueBadge.textContent = `بانتظار المزامنة: ${syncQueue.length}`;
+      queueBadge.textContent = t("waitingSync", { n: syncQueue.length });
     } else {
       queueBadge.hidden = true;
     }
 
     if (!isCloudReady()) {
-      textEl.textContent = "وضع محلي";
+      textEl.textContent = t("localMode");
       return;
     }
 
     if (state === "syncing") {
       pill.classList.add("syncing");
-      textEl.textContent = customText || "جاري المزامنة...";
+      textEl.textContent = customText || t("syncing");
     } else if (offline || syncQueue.length > 0) {
       pill.classList.add("queued");
       textEl.textContent = offline
-        ? `غير متصل (${syncQueue.length})`
-        : `بانتظار الرفع (${syncQueue.length})`;
+        ? t("offlineN", { n: syncQueue.length })
+        : t("waitingUploadN", { n: syncQueue.length });
     } else if (state === "error") {
       pill.classList.add("error");
-      textEl.textContent = customText || "تعذر الاتصال";
+      textEl.textContent = customText || t("connectionFailed");
     } else {
       pill.classList.add("connected");
-      textEl.textContent = customText || "متصل • متزامن";
+      textEl.textContent = customText || t("connectedSynced");
     }
   }
 
@@ -268,15 +895,15 @@
       });
       const json = await res.json();
       if (!json.ok) {
-        updateNetworkAndSyncUI("error", "رفض السيرفر");
-        setSyncMsg("رفض السيرفر الطلب: " + (json.error || "خطأ غير معروف"), true);
+        updateNetworkAndSyncUI("error", t("serverRejected"));
+        setSyncMsg(t("serverRejectedMsg", { error: json.error || t("unknownError") }), true);
         return json;
       }
       updateNetworkAndSyncUI("connected");
       return json;
     } catch (err) {
-      updateNetworkAndSyncUI("error", navigator.onLine ? "انقطع الاتصال" : "");
-      setSyncMsg("تعذر الاتصال بالسيرفر: " + err.message, true);
+      updateNetworkAndSyncUI("error", navigator.onLine ? t("connectionLost") : "");
+      setSyncMsg(t("connectFailed", { error: err.message }), true);
       return null;
     }
   }
@@ -286,7 +913,7 @@
       return;
     }
     isFlushing = true;
-    updateNetworkAndSyncUI("syncing", `رفع ${syncQueue.length} عملية...`);
+    updateNetworkAndSyncUI("syncing", t("uploadingN", { n: syncQueue.length }));
 
     const remaining = [];
     for (let i = 0; i < syncQueue.length; i++) {
@@ -299,7 +926,7 @@
         }
       } else if (res && !res.ok && String(res.error || "").includes("conflict")) {
         // Conflict: skip retrying stale item and warn user
-        showToast("تعارض نسخة في سجل: اسحب للتحديث", true);
+        showToast(t("versionConflict"), true);
       } else {
         // Network error or transient issue: keep rest in queue
         remaining.push(job, ...syncQueue.slice(i + 1));
@@ -316,22 +943,22 @@
 
   async function syncPull() {
     if (!currentEnteredBy()) {
-      setSyncMsg("اكتب اسم المُدخل أولاً في تبويب المزامنة.", true);
+      setSyncMsg(t("enterNameFirst"), true);
       return;
     }
     if (!isCloudReady()) {
-      setSyncMsg("أدخل رابط Web App URL ومفتاح TRACKER_TOKEN (24 حرفاً على الأقل) أولاً.", true);
+      setSyncMsg(t("enterUrlToken"), true);
       return;
     }
     if (!navigator.onLine) {
-      setSyncMsg("لا يوجد اتصال بالإنترنت حالياً. ستتم المزامنة تلقائياً عند عودة الشبكة.", true);
+      setSyncMsg(t("noInternet"), true);
       return;
     }
 
     // Push pending local changes first
     await flushQueue();
 
-    setSyncMsg("جاري جلب السجلات والإعدادات من Google Sheets...");
+    setSyncMsg(t("fetching"));
     const json = await apiPost("list", {});
     if (!json || !json.ok) return;
 
@@ -350,7 +977,7 @@
       }
     });
 
-    records = [...map.values()];
+    records = normalizeRecords([...map.values()]);
     ensureSequenceNumbers();
 
     // Sync Config if server returned one and is newer
@@ -358,8 +985,8 @@
       const remoteCfg = json.config;
       if (!config.updatedAt || String(remoteCfg.updatedAt || "") > String(config.updatedAt || "")) {
         if (Array.isArray(remoteCfg.areas) && remoteCfg.areas.length) config.areas = remoteCfg.areas;
-        if (Array.isArray(remoteCfg.works) && remoteCfg.works.length) config.works = remoteCfg.works;
-        if (Array.isArray(remoteCfg.reasons)) config.reasons = remoteCfg.reasons;
+        if (Array.isArray(remoteCfg.works) && remoteCfg.works.length) config.works = [...new Set(remoteCfg.works.map((v) => canonValue("work", v)))];
+        if (Array.isArray(remoteCfg.reasons)) config.reasons = [...new Set(remoteCfg.reasons.map((v) => canonValue("reason", v)))];
         if (remoteCfg.seqPrefix) config.seqPrefix = remoteCfg.seqPrefix;
         config.updatedAt = remoteCfg.updatedAt || new Date().toISOString();
       }
@@ -368,17 +995,17 @@
     saveAll();
     rebuildDynamicControls();
     renderAll();
-    setSyncMsg(`تمت المزامنة بنجاح (${records.length} سجل).`);
+    setSyncMsg(t("syncedOk", { n: records.length }));
     updateNetworkAndSyncUI("connected");
   }
 
   // Dynamic UI Controls (built from customizable config)
-  function fillSelect(id, values, placeholder, keepValue = true) {
+  function fillSelect(id, values, placeholder, keepValue = true, labelFn = null) {
     const el = $(id);
     const prev = keepValue ? el.value : "";
     el.innerHTML = "";
     el.add(new Option(placeholder, ""));
-    values.forEach((v) => el.add(new Option(v, v)));
+    values.forEach((v) => el.add(new Option(labelFn ? labelFn(v) : v, v)));
     if (prev && values.includes(prev)) el.value = prev;
   }
 
@@ -390,7 +1017,7 @@
     });
   }
 
-  function renderChips(containerId, values, currentVal, onSelect) {
+  function renderChips(containerId, values, currentVal, onSelect, labelFn = null) {
     const container = $(containerId);
     container.innerHTML = "";
     values.forEach((value) => {
@@ -398,7 +1025,7 @@
       b.type = "button";
       b.className = "chip";
       b.dataset.val = value;
-      b.textContent = value;
+      b.textContent = labelFn ? labelFn(value) : value;
       b.setAttribute("aria-pressed", String(value === currentVal));
       if (value === currentVal) b.classList.add("selected");
       b.addEventListener("click", () => {
@@ -413,12 +1040,13 @@
     const wrap = $("presets");
     wrap.innerHTML = "";
     config.reasons.forEach((reason) => {
+      const label = displayValue("reason", reason);
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = reason;
+      b.textContent = label;
       b.addEventListener("click", () => {
         const old = $("issueReason").value.trim();
-        $("issueReason").value = old ? `${old} - ${reason}` : reason;
+        $("issueReason").value = old ? `${old} - ${label}` : label;
       });
       wrap.appendChild(b);
     });
@@ -429,9 +1057,10 @@
     $("issueFields").hidden = !required;
     $("issueReason").required = required;
     $("reasonLabel").textContent =
-      selectedResult === "Rejected" ? "سبب الرفض *" :
-      selectedResult === "Pending" ? "سبب التأجيل *" :
-      "الملاحظة الفنية *";
+      selectedResult === "Rejected" ? t("rejectionReason") :
+      selectedResult === "Pending" ? t("deferralReason") :
+      selectedResult === "Comments" ? t("technicalComment") :
+      t("technicalReason") + " *";
   }
 
   function updateDataLists() {
@@ -450,12 +1079,14 @@
     const wrap = $(containerId);
     wrap.innerHTML = "";
     config[listKey].forEach((val, idx) => {
+      const label = listKey === "works" ? displayWork(val)
+        : listKey === "reasons" ? displayValue("reason", val) : val;
       const chip = document.createElement("span");
       chip.className = "tag-chip";
-      chip.innerHTML = `<span>${escapeHTML(val)}</span><button type="button" aria-label="حذف ${escapeHTML(val)}" data-idx="${idx}">×</button>`;
+      chip.innerHTML = `<span>${escapeHTML(label)}</span><button type="button" aria-label="${escapeHTML(t("deleteAria", { value: label }))}" data-idx="${idx}">×</button>`;
       chip.querySelector("button").addEventListener("click", () => {
         if (listKey !== "reasons" && config[listKey].length <= 1) {
-          showToast("يجب أن يبقى عنصر واحد على الأقل.", true);
+          showToast(t("keepOneItem"), true);
           return;
         }
         config[listKey].splice(idx, 1);
@@ -470,7 +1101,7 @@
     saveAll();
     rebuildDynamicControls();
     renderAll();
-    showToast("تم تحديث القائمة.");
+    showToast(t("listUpdated"));
     if (isCloudReady()) {
       if (navigator.onLine) {
         const res = await apiPost("save_config", config);
@@ -482,16 +1113,16 @@
   }
 
   function rebuildDynamicControls() {
-    fillSelect("area", config.areas, "اختر المنطقة");
-    fillSelect("farea", config.areas, "الكل");
-    fillSelect("fwork", config.works, "الكل");
-    fillSelect("fresult", RESULTS, "الكل");
+    fillSelect("area", config.areas, t("selectArea"));
+    fillSelect("farea", config.areas, t("all"));
+    fillSelect("fwork", config.works, t("all"), true, displayWork);
+    fillSelect("fresult", RESULTS, t("all"), true, displayResult);
 
-    renderChips("workChips", config.works, selectedWork, (v) => { selectedWork = v; });
+    renderChips("workChips", config.works, selectedWork, (v) => { selectedWork = v; }, displayWork);
     renderChips("resultChips", RESULTS, selectedResult, (v) => {
       selectedResult = v;
       updateIssueFields();
-    });
+    }, displayResult);
     renderPresets();
     updateDataLists();
 
@@ -510,13 +1141,13 @@
   function resetForm() {
     $("inspectionForm").reset();
     editingId = null;
-    selectedWork = config.works.includes(prefs.work) ? prefs.work : "";
+    selectedWork = config.works.includes(canonValue("work", prefs.work)) ? canonValue("work", prefs.work) : "";
     selectedResult = "";
 
     const next = nextSeqPreview();
-    $("formTitle").textContent = "استلام جديد";
+    $("formTitle").textContent = t("newInspection");
     $("formSeqBadge").textContent = next;
-    $("submitBtn").textContent = "حفظ الاستلام ✓";
+    $("submitBtn").textContent = t("saveInspection");
     $("cancelEdit").hidden = true;
     $("dt").value = nowLocalInput();
     $("area").value = config.areas.includes(prefs.area) ? prefs.area : "";
@@ -560,15 +1191,16 @@
       if (from && ymd < from) return false;
       if (to && ymd > to) return false;
       if (areaVal && r.area !== areaVal) return false;
-      if (workVal && r.work !== workVal) return false;
-      if (resVal && r.result !== resVal) return false;
+      if (workVal && canonValue("work", r.work) !== workVal) return false;
+      if (resVal && canonValue("result", r.result) !== resVal) return false;
       const hasWir = !!String(r.wir || "").trim();
       if (wirVal === "yes" && !hasWir) return false;
       if (wirVal === "no" && hasWir) return false;
       if (q) {
         const match = [
           r.seq, r.item, r.contractor, r.wir,
-          r.notes, r.issueReason, r.siteComment, r.area, r.work,
+          r.notes, r.issueReason, r.siteComment, r.area, r.work, r.result,
+          displayWork(r.work), displayResult(r.result),
           r.enteredBy, r.lastEditedBy
         ].some((v) => String(v || "").toLowerCase().includes(q));
         if (!match) return false;
@@ -578,10 +1210,42 @@
   }
 
   function resultBadgeClass(res) {
-    if (res === "Approved") return "approved";
-    if (res === "Rejected") return "rejected";
-    if (res === "Comments") return "comments";
+    const canon = canonValue("result", res);
+    if (canon === "Approved") return "approved";
+    if (canon === "Rejected") return "rejected";
+    if (canon === "Comments") return "comments";
     return "pending";
+  }
+
+  function photoLinks(r) {
+    return String(r.photoLinks || "").split(/\s+/).filter((u) => /^https:\/\//.test(u));
+  }
+  function driveThumb(url, size) {
+    const m = String(url).match(/\/d\/([\w-]+)/) || String(url).match(/[?&]id=([\w-]+)/);
+    return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${size || 400}` : url;
+  }
+  function photoStripHTML(r, size) {
+    const links = photoLinks(r);
+    if (!links.length) return "";
+    return `<div class="photo-strip">${links.map((u, i) =>
+      `<a href="${escapeHTML(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHTML(driveThumb(u, size))}" alt="${escapeHTML(t("photoAlt", { n: i + 1 }))}"></a>`).join("")}</div>`;
+  }
+  function analyticsData() {
+    const baseData = analyticsScope === "all" ? records : filteredRecords();
+    const from = $("aDateFrom") ? $("aDateFrom").value : "";
+    const to = $("aDateTo") ? $("aDateTo").value : "";
+    if (from && to && from > to) return [];
+    return baseData.filter((r) => {
+      const ymd = String(r.dt || "").slice(0, 10);
+      return (!from || ymd >= from) && (!to || ymd <= to);
+    }).sort((a, b) => String(b.dt || "").localeCompare(String(a.dt || "")));
+  }
+  function analyticsRangeLabel() {
+    const from = $("aDateFrom") ? $("aDateFrom").value : "";
+    const to = $("aDateTo") ? $("aDateTo").value : "";
+    if (from && to && from > to) return t("rangeWarning");
+    if (!from && !to) return t("allDates");
+    return t("fromTo", { from: from || t("startWord"), to: to || t("todayWord") });
   }
 
   function renderLog() {
@@ -589,39 +1253,40 @@
     $("count").textContent = data.length;
 
     if (!data.length) {
-      $("cards").innerHTML = '<div class="panel muted" style="text-align:center;padding:28px">لا توجد استلامات مطابقة للفلاتر الحالية.</div>';
+      $("cards").innerHTML = `<div class="panel muted" style="text-align:center;padding:28px">${escapeHTML(t("noMatch"))}</div>`;
       return;
     }
 
     $("cards").innerHTML = data.map((r) => {
       const hasWir = !!String(r.wir || "").trim();
       return `
-        <article class="card res-${escapeHTML(r.result)}">
+        <article class="card res-${escapeHTML(canonValue("result", r.result))}">
           <div class="card-top">
             <span class="card-seq">${escapeHTML(r.seq || "—")}</span>
             <span>${escapeHTML((r.dt || "").replace("T", " "))} • <strong>${escapeHTML(r.area)}</strong></span>
           </div>
           <h3>${escapeHTML(r.item)}</h3>
           <div class="badges-row">
-            <span class="badge">${escapeHTML(r.work)}</span>
-            <span class="badge ${resultBadgeClass(r.result)}">${escapeHTML(r.result)}</span>
-            <span class="badge ${hasWir ? "approved" : "pending"}">${hasWir ? `WIR: ${escapeHTML(r.wir)}` : "بدون WIR"}</span>
+            <span class="badge">${escapeHTML(displayWork(r.work))}</span>
+            <span class="badge ${resultBadgeClass(r.result)}">${escapeHTML(displayResult(r.result))}</span>
+            <span class="badge ${hasWir ? "approved" : "pending"}">${hasWir ? `WIR: ${escapeHTML(r.wir)}` : escapeHTML(t("withoutWir"))}</span>
           </div>
           <div class="card-meta">
-            <p><strong>المقاول:</strong> ${escapeHTML(r.contractor)}</p>
-            ${r.enteredBy ? `<p><strong>أدخله:</strong> ${escapeHTML(r.enteredBy)}${r.lastEditedBy && r.lastEditedBy !== r.enteredBy ? ` • <strong>آخر تعديل:</strong> ${escapeHTML(r.lastEditedBy)}` : ""}</p>` : ""}
-            ${r.issueReason ? `<p><strong>السبب الفني:</strong> ${escapeHTML(r.issueReason)}</p>` : ""}
-            ${r.siteComment ? `<p><strong>تعليق الموقع:</strong> ${escapeHTML(r.siteComment)}</p>` : ""}
-            ${r.notes ? `<p><strong>ملاحظات:</strong> ${escapeHTML(r.notes)}</p>` : ""}
-            <p class="muted">السجل: ${(r.history || []).length} حدث${r.version ? ` • v${escapeHTML(r.version)}` : ""}</p>
+            <p><strong>${escapeHTML(t("contractor"))}:</strong> ${escapeHTML(r.contractor)}</p>
+            ${r.enteredBy ? `<p><strong>${escapeHTML(t("enteredBy"))}:</strong> ${escapeHTML(r.enteredBy)}${r.lastEditedBy && r.lastEditedBy !== r.enteredBy ? ` • <strong>${escapeHTML(t("lastEditedBy"))}:</strong> ${escapeHTML(r.lastEditedBy)}` : ""}</p>` : ""}
+            ${r.issueReason ? `<p><strong>${escapeHTML(t("technicalReason"))}:</strong> ${escapeHTML(r.issueReason)}</p>` : ""}
+            ${r.siteComment ? `<p><strong>${escapeHTML(t("siteCommentShort"))}:</strong> ${escapeHTML(r.siteComment)}</p>` : ""}
+            ${r.notes ? `<p><strong>${escapeHTML(t("notes"))}:</strong> ${escapeHTML(r.notes)}</p>` : ""}
+            ${photoLinks(r).length ? `<p><strong>${escapeHTML(t("sitePhotos"))}:</strong> ${photoLinks(r).length}</p>${photoStripHTML(r, 400)}` : (r.photoStatus ? `<p class="muted"><strong>${escapeHTML(t("photos"))}:</strong> ${escapeHTML(displayValue("photoStatus", r.photoStatus))}</p>` : "")}
+            <p class="muted">${escapeHTML(t("historyEvents", { n: (r.history || []).length }))}${r.version ? ` • v${escapeHTML(r.version)}` : ""}</p>
           </div>
           <div class="card-actions">
-            <button type="button" class="btn btn-sm btn-primary-soft" data-action="quickwir" data-id="${escapeHTML(r.id)}">${hasWir ? "تعديل WIR" : "＋ إضافة WIR"}</button>
-            <button type="button" class="btn btn-sm" data-action="edit" data-id="${escapeHTML(r.id)}">تعديل</button>
-            ${r.result !== "Approved" ? `<button type="button" class="btn btn-sm btn-success" data-action="approve" data-id="${escapeHTML(r.id)}">✓ Approved</button>` : ""}
-            <button type="button" class="btn btn-sm btn-ghost" data-action="duplicate" data-id="${escapeHTML(r.id)}">تكرار</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="history" data-id="${escapeHTML(r.id)}">السجل</button>
-            <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHTML(r.id)}">حذف</button>
+            <button type="button" class="btn btn-sm btn-primary-soft" data-action="quickwir" data-id="${escapeHTML(r.id)}">${escapeHTML(hasWir ? t("editWir") : t("addWir"))}</button>
+            <button type="button" class="btn btn-sm" data-action="edit" data-id="${escapeHTML(r.id)}">${escapeHTML(t("editWord"))}</button>
+            ${canonValue("result", r.result) !== "Approved" ? `<button type="button" class="btn btn-sm btn-success" data-action="approve" data-id="${escapeHTML(r.id)}">${escapeHTML(t("approvedBtn"))}</button>` : ""}
+            <button type="button" class="btn btn-sm btn-ghost" data-action="duplicate" data-id="${escapeHTML(r.id)}">${escapeHTML(t("duplicate"))}</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="history" data-id="${escapeHTML(r.id)}">${escapeHTML(t("history"))}</button>
+            <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHTML(r.id)}">${escapeHTML(t("delete"))}</button>
           </div>
         </article>
       `;
@@ -629,10 +1294,11 @@
   }
 
   function renderAnalytics() {
-    const data = analyticsScope === "all" ? records : filteredRecords();
+    const data = analyticsData();
+    if ($("aDateSummary")) $("aDateSummary").textContent = `${analyticsRangeLabel()} • ${t("recordsWord", { n: data.length })}`;
     const total = data.length;
-    const approved = data.filter((r) => r.result === "Approved").length;
-    const rejected = data.filter((r) => r.result === "Rejected").length;
+    const approved = data.filter((r) => canonValue("result", r.result) === "Approved").length;
+    const rejected = data.filter((r) => canonValue("result", r.result) === "Rejected").length;
     const missingWir = data.filter((r) => !String(r.wir || "").trim()).length;
     const rate = total ? Math.round((approved / total) * 100) : 0;
 
@@ -650,8 +1316,8 @@
     data.forEach((r) => {
       const s = areaStats.get(r.area) || { app: 0, pen: 0, rej: 0, total: 0 };
       s.total++;
-      if (r.result === "Approved") s.app++;
-      else if (r.result === "Rejected") s.rej++;
+      if (canonValue("result", r.result) === "Approved") s.app++;
+      else if (canonValue("result", r.result) === "Rejected") s.rej++;
       else s.pen++;
       areaStats.set(r.area, s);
     });
@@ -673,12 +1339,13 @@
           </div>
         </div>
       `;
-    }).join("") || '<p class="muted">لا توجد بيانات.</p>';
+    }).join("") || `<p class="muted">${escapeHTML(t("noData"))}</p>`;
 
     // Work Type Chart
     const workStats = new Map();
     data.forEach((r) => {
-      workStats.set(r.work, (workStats.get(r.work) || 0) + 1);
+      const w = canonValue("work", r.work);
+      workStats.set(w, (workStats.get(w) || 0) + 1);
     });
     const workEntries = [...workStats.entries()].sort((a, b) => b[1] - a[1]);
     const maxWork = Math.max(1, ...workEntries.map((x) => x[1]));
@@ -686,7 +1353,7 @@
       ? workEntries.map(([name, count]) => `
           <div class="bar-row">
             <div class="bar-row-head">
-              <span>${escapeHTML(name)}</span>
+              <span>${escapeHTML(displayWork(name))}</span>
               <span class="muted">${count} (${Math.round((count / Math.max(1, total)) * 100)}%)</span>
             </div>
             <div class="bar-track">
@@ -694,16 +1361,16 @@
             </div>
           </div>
         `).join("")
-      : '<p class="muted">لا توجد بيانات بعد.</p>';
+      : `<p class="muted">${escapeHTML(t("noDataYet"))}</p>`;
 
     // Contractor Table
     const contractors = new Map();
     data.forEach((r) => {
-      const c = r.contractor || "غير محدد";
+      const c = r.contractor || t("unspecified");
       const cur = contractors.get(c) || { total: 0, app: 0, rej: 0, noWir: 0 };
       cur.total++;
-      if (r.result === "Approved") cur.app++;
-      if (r.result === "Rejected") cur.rej++;
+      if (canonValue("result", r.result) === "Approved") cur.app++;
+      if (canonValue("result", r.result) === "Rejected") cur.rej++;
       if (!String(r.wir || "").trim()) cur.noWir++;
       contractors.set(c, cur);
     });
@@ -712,12 +1379,12 @@
       ? `<table class="data-table">
           <thead>
             <tr>
-              <th>المقاول</th>
-              <th>الإجمالي</th>
-              <th>Approved</th>
-              <th>Rejected</th>
-              <th>نسبة الاعتماد</th>
-              <th>بدون WIR</th>
+              <th>${escapeHTML(t("contractor"))}</th>
+              <th>${escapeHTML(t("total"))}</th>
+              <th>${escapeHTML(t("approved"))}</th>
+              <th>${escapeHTML(t("rejected"))}</th>
+              <th>${escapeHTML(t("approvalRate"))}</th>
+              <th>${escapeHTML(t("withoutWir"))}</th>
             </tr>
           </thead>
           <tbody>
@@ -733,16 +1400,16 @@
             `).join("")}
           </tbody>
         </table>`
-      : '<p class="muted">لا توجد بيانات مقاولين مطابقة.</p>';
+      : `<p class="muted">${escapeHTML(t("noContractorData"))}</p>`;
 
     // Entered-by Table
     const enteredByStats = new Map();
     data.forEach((r) => {
-      const name = String(r.enteredBy || "").trim() || "بدون اسم (سجلات قديمة)";
+      const name = String(r.enteredBy || "").trim() || t("noNameLegacy");
       const cur = enteredByStats.get(name) || { total: 0, app: 0, rej: 0 };
       cur.total++;
-      if (r.result === "Approved") cur.app++;
-      if (r.result === "Rejected") cur.rej++;
+      if (canonValue("result", r.result) === "Approved") cur.app++;
+      if (canonValue("result", r.result) === "Rejected") cur.rej++;
       enteredByStats.set(name, cur);
     });
     const eRows = [...enteredByStats.entries()].sort((a, b) => b[1].total - a[1].total);
@@ -752,10 +1419,10 @@
         ? `<table class="data-table">
             <thead>
               <tr>
-                <th>المُدخل</th>
-                <th>الإدخالات</th>
-                <th>Approved</th>
-                <th>Rejected</th>
+                <th>${escapeHTML(t("enteredBy"))}</th>
+                <th>${escapeHTML(t("entries"))}</th>
+                <th>${escapeHTML(t("approved"))}</th>
+                <th>${escapeHTML(t("rejected"))}</th>
               </tr>
             </thead>
             <tbody>
@@ -769,7 +1436,7 @@
               `).join("")}
             </tbody>
           </table>`
-        : '<p class="muted">لا توجد إدخالات بعد.</p>';
+        : `<p class="muted">${escapeHTML(t("noEntriesYet"))}</p>`;
     }
   }
 
@@ -815,7 +1482,7 @@
       // Network error -> queue for retry
       enqueueSync(action, payload);
     } else if (res && !res.ok) {
-      showToast("تم الحفظ محلياً، تعارض/رفض في الشيت: " + (res.error || ""), true);
+      showToast(t("savedLocalConflict", { error: res.error || "" }), true);
     }
   }
 
@@ -826,13 +1493,13 @@
     const enteredByName = requireEnteredBy();
     if (!enteredByName) {
       statusEl.classList.add("err");
-      statusEl.textContent = "اكتب اسم المُدخل أولاً في تبويب المزامنة.";
+      statusEl.textContent = t("enterNameFirst");
       return;
     }
 
     if (!selectedWork || !selectedResult) {
       statusEl.classList.add("err");
-      statusEl.textContent = "اختر نوع الشغل ونتيجة الاستلام أولاً.";
+      statusEl.textContent = t("selectWorkResult");
       return;
     }
 
@@ -841,7 +1508,7 @@
 
     if (selectedResult !== "Approved" && !reason) {
       statusEl.classList.add("err");
-      statusEl.textContent = "السبب الفني إجباري عند عدم الاعتماد.";
+      statusEl.textContent = t("reasonRequired");
       return;
     }
 
@@ -852,7 +1519,7 @@
 
     if (!dtVal || !areaVal || !itemVal || !contractorVal) {
       statusEl.classList.add("err");
-      statusEl.textContent = "أكمل الحقول الإجبارية (التاريخ، المنطقة، البند، المقاول).";
+      statusEl.textContent = t("completeRequired");
       return;
     }
 
@@ -861,6 +1528,7 @@
     const siteCommentVal = selectedResult === "Approved" ? "" : $("siteComment").value.trim();
 
     const rec = {
+      ...(old || {}),
       id: old?.id || uid(),
       seq: seqVal,
       dt: dtVal,
@@ -872,6 +1540,7 @@
       siteComment: siteCommentVal,
       contractor: contractorVal,
       wir: $("wir").value.trim(),
+      wirStatus: $("wir").value.trim() ? "With WIR" : "Without WIR",
       notes: $("notes").value.trim(),
       enteredBy: old?.enteredBy || enteredByName,
       lastEditedBy: enteredByName,
@@ -909,9 +1578,9 @@
 
     statusEl.classList.remove("err");
     statusEl.textContent = navigator.onLine && isCloudReady()
-      ? `تم حفظ ${rec.seq} وجاري المزامنة ✓`
-      : `تم حفظ ${rec.seq} محلياً ✓`;
-    showToast(`تم حفظ ${rec.seq}`);
+      ? t("savedSyncing", { seq: rec.seq })
+      : t("savedLocally", { seq: rec.seq });
+    showToast(t("saved", { seq: rec.seq }));
 
     await syncRecordChange("upsert", rec);
   });
@@ -923,17 +1592,17 @@
 
   $("duplicateLastBtn").addEventListener("click", () => {
     if (!records.length) {
-      showToast("لا يوجد استلام سابق للنسخ منه.");
+      showToast(t("noPrevious"));
       return;
     }
     const last = [...records].sort((a, b) => String(b.dt || "").localeCompare(String(a.dt || "")))[0];
     $("area").value = config.areas.includes(last.area) ? last.area : "";
     $("contractor").value = last.contractor || "";
-    if (config.works.includes(last.work)) {
-      selectedWork = last.work;
+    if (config.works.includes(canonValue("work", last.work))) {
+      selectedWork = canonValue("work", last.work);
       selectChip("workChips", selectedWork);
     }
-    showToast("تم نسخ المنطقة والتخصص والمقاول.");
+    showToast(t("copiedLast"));
   });
 
   // Card Actions
@@ -948,9 +1617,9 @@
 
     if (action === "edit") {
       editingId = r.id;
-      $("formTitle").textContent = "تعديل استلام";
-      $("formSeqBadge").textContent = r.seq || "تعديل";
-      $("submitBtn").textContent = "حفظ التعديلات ✓";
+      $("formTitle").textContent = t("editInspection");
+      $("formSeqBadge").textContent = r.seq || t("editWord");
+      $("submitBtn").textContent = t("saveChanges");
       $("cancelEdit").hidden = false;
 
       $("dt").value = r.dt || nowLocalInput();
@@ -961,8 +1630,8 @@
       $("seqInput").value = r.seq || "";
       $("notes").value = r.notes || "";
 
-      selectedWork = r.work || "";
-      selectedResult = r.result || "";
+      selectedWork = canonValue("work", r.work || "");
+      selectedResult = canonValue("result", r.result || "");
       selectChip("workChips", selectedWork);
       selectChip("resultChips", selectedResult);
       updateIssueFields();
@@ -979,12 +1648,12 @@
       $("item").value = r.item || "";
       $("contractor").value = r.contractor || "";
       $("notes").value = r.notes || "";
-      if (config.works.includes(r.work)) {
-        selectedWork = r.work;
+      if (config.works.includes(canonValue("work", r.work))) {
+        selectedWork = canonValue("work", r.work);
         selectChip("workChips", selectedWork);
       }
       navigateTo("add");
-      showToast("تم نسخ بيانات البند كاستلام جديد.");
+      showToast(t("copiedNew"));
     }
 
     if (action === "quickwir") {
@@ -998,7 +1667,7 @@
     if (action === "approve") {
       const enteredByName = requireEnteredBy();
       if (!enteredByName) return;
-      if (!confirm(`تحويل (${r.seq || r.item}) إلى Approved؟`)) return;
+      if (!confirm(t("confirmApprove", { name: r.seq || r.item }))) return;
       const ts = new Date().toISOString();
       const updated = {
         ...r,
@@ -1023,46 +1692,46 @@
       records = records.map((x) => (x.id === r.id ? updated : x));
       saveAll();
       renderAll();
-      showToast("تم الاعتماد Approved ✓");
+      showToast(t("approvedToast"));
       await syncRecordChange("upsert", updated);
     }
 
     if (action === "history") {
       const history = r.history || [];
-      $("historyModalTitle").textContent = `سجل التعديلات — ${r.seq || r.item}`;
+      $("historyModalTitle").textContent = t("historyTitleSeq", { name: r.seq || r.item });
       $("historyModalBody").innerHTML = history.length
         ? `<div class="timeline">${history.slice().reverse().map((h) => {
             const label =
-              h.action === "create" ? "إنشاء الاستلام" :
-              h.action === "approve" ? "تحويل إلى Approved" :
-              h.action === "wir" ? "تحديث رقم WIR" : "تعديل البيانات";
+              h.action === "create" ? t("histCreate") :
+              h.action === "approve" ? t("histApprove") :
+              h.action === "wir" ? t("histWir") : t("histEdit");
             return `
               <div class="timeline-item">
                 <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px">
                   <strong>${escapeHTML(label)}</strong>
                   <span class="muted">${escapeHTML(formatDisplayDate(h.at))}</span>
                 </div>
-                ${h.by ? `<span class="badge">بواسطة: ${escapeHTML(h.by)}</span>` : ""}
-                ${h.result ? `<span class="badge ${resultBadgeClass(h.result)}">${escapeHTML(h.result)}</span>` : ""}
+                ${h.by ? `<span class="badge">${escapeHTML(t("by"))}: ${escapeHTML(h.by)}</span>` : ""}
+                ${h.result ? `<span class="badge ${resultBadgeClass(h.result)}">${escapeHTML(displayResult(h.result))}</span>` : ""}
                 ${h.wir ? `<span class="badge">WIR: ${escapeHTML(h.wir)}</span>` : ""}
-                ${h.reason ? `<p style="margin:6px 0 0;font-size:13px"><strong>السبب:</strong> ${escapeHTML(h.reason)}</p>` : ""}
-                ${h.comment ? `<p style="margin:4px 0 0;font-size:13px"><strong>التعليق:</strong> ${escapeHTML(h.comment)}</p>` : ""}
+                ${h.reason ? `<p style="margin:6px 0 0;font-size:13px"><strong>${escapeHTML(t("reason"))}:</strong> ${escapeHTML(h.reason)}</p>` : ""}
+                ${h.comment ? `<p style="margin:4px 0 0;font-size:13px"><strong>${escapeHTML(t("comment"))}:</strong> ${escapeHTML(h.comment)}</p>` : ""}
               </div>
             `;
           }).join("")}</div>`
-        : '<p class="muted">لا يوجد سجل تغييرات سابق لهذا الاستلام.</p>';
+        : `<p class="muted">${escapeHTML(t("noHistory"))}</p>`;
       $("historyModal").hidden = false;
     }
 
     if (action === "delete") {
       if (!requireEnteredBy()) return;
-      if (!confirm(`هل تريد حذف (${r.seq || r.item}) نهائياً؟`)) return;
+      if (!confirm(t("confirmDelete", { name: r.seq || r.item }))) return;
       const ts = new Date().toISOString();
       records = records.filter((x) => x.id !== r.id);
       saveAll();
       updateDataLists();
       renderAll();
-      showToast("تم حذف الاستلام.");
+      showToast(t("deleted"));
       await syncRecordChange("delete", { id: r.id, item: r.item, updatedAt: ts });
     }
   });
@@ -1078,6 +1747,7 @@
     const updated = {
       ...r,
       wir: newWir,
+      wirStatus: newWir ? "With WIR" : "Without WIR",
       lastEditedBy: enteredByName,
       updatedAt: ts,
       history: [
@@ -1089,7 +1759,7 @@
     saveAll();
     renderAll();
     $("wirModal").hidden = true;
-    showToast("تم تحديث رقم WIR ✓");
+    showToast(t("wirUpdated"));
     await syncRecordChange("upsert", updated);
   });
 
@@ -1137,6 +1807,23 @@
     });
   });
 
+  document.querySelectorAll(".a-date-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".a-date-pill").forEach((b) => b.classList.toggle("active", b === btn));
+      const today = todayYMD();
+      const d = new Date(today + "T12:00:00");
+      if (btn.dataset.arange === "all") { $("aDateFrom").value = ""; $("aDateTo").value = ""; }
+      if (btn.dataset.arange === "today") { $("aDateFrom").value = today; $("aDateTo").value = today; }
+      if (btn.dataset.arange === "week") { const s = new Date(d); s.setDate(s.getDate() - 6); $("aDateFrom").value = s.toISOString().slice(0, 10); $("aDateTo").value = today; }
+      if (btn.dataset.arange === "month") { const s = new Date(d); s.setMonth(s.getMonth() - 1); $("aDateFrom").value = s.toISOString().slice(0, 10); $("aDateTo").value = today; }
+      renderAnalytics();
+    });
+  });
+  ["aDateFrom", "aDateTo"].forEach((id) => $(id).addEventListener("change", () => {
+    document.querySelectorAll(".a-date-pill").forEach((b) => b.classList.remove("active"));
+    renderAnalytics();
+  }));
+
   // WhatsApp Daily Report Builder
   function buildWhatsAppReport() {
     const today = todayYMD();
@@ -1144,45 +1831,46 @@
       ? records.filter((r) => String(r.dt || "").startsWith(today))
       : filteredRecords();
 
-    const app = list.filter((r) => r.result === "Approved");
-    const rej = list.filter((r) => r.result === "Rejected");
-    const pen = list.filter((r) => r.result === "Pending" || r.result === "Comments");
+    const app = list.filter((r) => canonValue("result", r.result) === "Approved");
+    const rej = list.filter((r) => canonValue("result", r.result) === "Rejected");
+    const pen = list.filter((r) => ["Pending", "Comments"].includes(canonValue("result", r.result)));
     const noWir = list.filter((r) => !String(r.wir || "").trim());
 
     const title = reportMode === "today"
-      ? `📋 *تقرير استلامات الموقع اليومي* (${today})`
-      : `📋 *ملخص استلامات الموقع* (${list.length} بند)`;
+      ? t("waDailyTitle", { date: today })
+      : t("waSummaryTitle", { n: list.length });
 
+    const photoSuffix = (r) => photoLinks(r).length ? ` • ${t("waPhotos", { n: photoLinks(r).length })}` : "";
     const lines = [
       title,
       `━━━━━━━━━━━━━━━━━━`,
-      `• الإجمالي: *${list.length}*`,
-      `• ✅ معتمد (Approved): *${app.length}*`,
-      `• ❌ مرفوض (Rejected): *${rej.length}*`,
-      `• ⏳ معلق/ملاحظات: *${pen.length}*`,
-      `• 📄 بدون رقم WIR:\u200F *${noWir.length}*`
+      t("waTotal", { n: list.length }),
+      t("waApproved", { n: app.length }),
+      t("waRejected", { n: rej.length }),
+      t("waPending", { n: pen.length }),
+      t("waNoWir", { n: noWir.length })
     ];
 
     if (app.length) {
-      lines.push("", "✅ *البنود المعتمدة:*");
+      lines.push("", t("waApprovedItems"));
       app.forEach((r) => {
-        lines.push(`- [${r.seq || "-"}] ${r.area} | ${r.item} (${r.contractor})${r.wir ? ` • WIR: ${r.wir}` : ""}`);
+        lines.push(`- [${r.seq || "-"}] ${r.area} | ${displayWork(r.work)} | ${r.item} (${r.contractor})${r.wir ? ` • WIR: ${r.wir}` : ""}${photoSuffix(r)}`);
       });
     }
     if (rej.length) {
-      lines.push("", "❌ *البنود المرفوضة:*");
+      lines.push("", t("waRejectedItems"));
       rej.forEach((r) => {
-        lines.push(`- [${r.seq || "-"}] ${r.area} | ${r.item} — *السبب:* ${r.issueReason || "-"}`);
+        lines.push(`- [${r.seq || "-"}] ${r.area} | ${displayWork(r.work)} | ${r.item} — ${t("waReason")} ${r.issueReason || "-"}${photoSuffix(r)}`);
       });
     }
     if (pen.length) {
-      lines.push("", "⏳ *بنود معلقة / بملاحظات:*");
+      lines.push("", t("waPendingItems"));
       pen.forEach((r) => {
-        lines.push(`- [${r.seq || "-"}] ${r.area} | ${r.item} (${r.result}) — ${r.issueReason || "-"}`);
+        lines.push(`- [${r.seq || "-"}] ${r.area} | ${displayWork(r.work)} | ${r.item} (${displayResult(r.result)}) — ${r.issueReason || "-"}${photoSuffix(r)}`);
       });
     }
     if (!list.length) {
-      lines.push("", "لا توجد استلامات مسجلة في هذا النطاق.");
+      lines.push("", t("noInspectionsRange"));
     }
 
     const txt = lines.join("\n");
@@ -1214,11 +1902,11 @@
   $("copyReportBtn").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("reportText").value);
-      showToast("تم نسخ التقرير ✓");
+      showToast(t("reportCopied"));
     } catch {
       $("reportText").select();
       document.execCommand("copy");
-      showToast("تم نسخ التقرير ✓");
+      showToast(t("reportCopied"));
     }
   });
 
@@ -1227,30 +1915,34 @@
 
   // Print / PDF Report
   function printSiteReport() {
-    const data = filteredRecords();
-    const app = data.filter((r) => r.result === "Approved").length;
-    const rej = data.filter((r) => r.result === "Rejected").length;
+    const data = analyticsData();
+    if (!data.length) { showToast(t("noRecordsRange"), true); return; }
+    const app = data.filter((r) => canonValue("result", r.result) === "Approved").length;
+    const rej = data.filter((r) => canonValue("result", r.result) === "Rejected").length;
     const noWir = data.filter((r) => !String(r.wir || "").trim()).length;
 
-    $("printReport").innerHTML = `
+    const printEl = $("printReport");
+    printEl.setAttribute("dir", lang === "ar" ? "rtl" : "ltr");
+    printEl.setAttribute("lang", lang);
+    printEl.innerHTML = `
       <div class="print-header">
         <div>
-          <h1 style="margin:0;font-size:20px;color:#0f2942">تقرير استلامات الموقع | Site Inspection Report</h1>
-          <p style="margin:4px 0 0;color:#475569;font-size:12px">تاريخ الطباعة: ${escapeHTML(formatDisplayDate(new Date().toISOString()))}</p>
+          <h1 style="margin:0;font-size:20px;color:#0f2942">${escapeHTML(t("printTitle"))}</h1>
+          <p style="margin:4px 0 0;color:#475569;font-size:12px">${escapeHTML(t("printed"))}: ${escapeHTML(formatDisplayDate(new Date().toISOString()))} • ${escapeHTML(t("range"))}: ${escapeHTML(analyticsRangeLabel())}</p>
         </div>
-        <div style="font-size:12px;font-weight:700">عدد البنود: ${data.length}</div>
+        <div style="font-size:12px;font-weight:700">${escapeHTML(t("items"))}: ${data.length}</div>
       </div>
       <div class="print-kpis">
-        <div class="print-kpi"><strong>${data.length}</strong><br><small>الإجمالي</small></div>
-        <div class="print-kpi"><strong>${app}</strong><br><small>Approved</small></div>
-        <div class="print-kpi"><strong>${rej}</strong><br><small>Rejected</small></div>
-        <div class="print-kpi"><strong>${noWir}</strong><br><small>بدون WIR</small></div>
+        <div class="print-kpi"><strong>${data.length}</strong><br><small>${escapeHTML(t("total"))}</small></div>
+        <div class="print-kpi"><strong>${app}</strong><br><small>${escapeHTML(t("approved"))}</small></div>
+        <div class="print-kpi"><strong>${rej}</strong><br><small>${escapeHTML(t("rejected"))}</small></div>
+        <div class="print-kpi"><strong>${noWir}</strong><br><small>${escapeHTML(t("withoutWir"))}</small></div>
       </div>
       <table class="print-table">
         <thead>
           <tr>
-            <th>المرجع</th><th>التاريخ</th><th>المنطقة</th><th>التخصص</th>
-            <th>البند</th><th>النتيجة</th><th>المقاول</th><th>WIR</th><th>السبب الفني / الملاحظات</th>
+            <th>${escapeHTML(t("ref"))}</th><th>${escapeHTML(t("date"))}</th><th>${escapeHTML(t("area"))}</th><th>${escapeHTML(t("workType"))}</th>
+            <th>${escapeHTML(t("item"))}</th><th>${escapeHTML(t("result"))}</th><th>${escapeHTML(t("contractor"))}</th><th>WIR</th><th>${escapeHTML(t("sitePhotos"))}</th><th>${escapeHTML(t("reasonNotes"))}</th>
           </tr>
         </thead>
         <tbody>
@@ -1259,11 +1951,12 @@
               <td>${escapeHTML(r.seq || "-")}</td>
               <td>${escapeHTML((r.dt || "").replace("T", " "))}</td>
               <td>${escapeHTML(r.area)}</td>
-              <td>${escapeHTML(r.work)}</td>
+              <td>${escapeHTML(displayWork(r.work))}</td>
               <td>${escapeHTML(r.item)}</td>
-              <td><strong>${escapeHTML(r.result)}</strong></td>
+              <td><strong>${escapeHTML(displayResult(r.result))}</strong></td>
               <td>${escapeHTML(r.contractor)}</td>
               <td>${escapeHTML(r.wir || "—")}</td>
+              <td>${photoLinks(r).length ? photoStripHTML(r, 300) : escapeHTML(r.photoStatus ? displayValue("photoStatus", r.photoStatus) : t("noPhotos"))}</td>
               <td>${escapeHTML([r.issueReason, r.siteComment, r.notes].filter(Boolean).join(" | ") || "—")}</td>
             </tr>
           `).join("")}
@@ -1296,23 +1989,29 @@
   }
 
   function getExportScope() {
-    return analyticsScope === "all" ? records : filteredRecords();
+    return analyticsData();
+  }
+  function exportRangeSuffix() {
+    const from = $("aDateFrom").value, to = $("aDateTo").value;
+    return (from || to) ? `_${from || "start"}_${to || "today"}` : "";
   }
 
   $("exportCsvBtn").addEventListener("click", () => {
     const headers = [
-      "الرقم المرجعي", "التاريخ", "المنطقة", "نوع الشغل", "البند",
-      "النتيجة", "المقاول", "رقم WIR", "حالة WIR",
-      "السبب الفني", "تعليق الموقع", "الملاحظات", "النسخة"
+      t("refNo"), t("date"), t("area"), t("workType"), t("item"),
+      t("result"), t("contractor"), t("wirNumber"), t("wirStatus"),
+      t("technicalReason"), t("siteCommentShort"), t("notes"), t("version"), t("photoCount"), t("photoStatus"), t("photoLinks"), t("emailDate"), t("dateSource")
     ];
     const rows = getExportScope().map((r) => [
-      r.seq || "", r.dt, r.area, r.work, r.item, r.result, r.contractor,
-      r.wir, r.wir ? "بـ WIR" : "بدون WIR",
-      r.issueReason, r.siteComment, r.notes, r.version || 1
+      r.seq || "", r.dt, r.area, displayWork(r.work), r.item, displayResult(r.result), r.contractor,
+      r.wir, displayValue("wirStatus", r.wir ? "With WIR" : "Without WIR"),
+      r.issueReason, r.siteComment, r.notes, r.version || 1, photoLinks(r).length,
+      r.photoStatus ? displayValue("photoStatus", r.photoStatus) : "", photoLinks(r).join(" "),
+      r.emailDate || "", r.dateSource ? displayValue("dateSource", r.dateSource) : ""
     ]);
     const content = "\ufeff" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
-    downloadFile(`inspection_tracker_${todayYMD()}.csv`, content, "text/csv;charset=utf-8");
-    showToast("تم تنزيل ملف CSV ✓");
+    downloadFile(`inspection_tracker${exportRangeSuffix()}_${todayYMD()}.csv`, content, "text/csv;charset=utf-8");
+    showToast(t("csvDownloaded"));
   });
 
   $("exportExcelBtn").addEventListener("click", () => {
@@ -1323,16 +2022,21 @@
       Pending: "#fff0c7",
       Comments: "#e2f1ff"
     };
+    const xApp = data.filter((r) => canonValue("result", r.result) === "Approved").length;
+    const xRej = data.filter((r) => canonValue("result", r.result) === "Rejected").length;
+    const xNoWir = data.filter((r) => !String(r.wir || "").trim()).length;
     const html = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="rtl">
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" dir="${lang === "ar" ? "rtl" : "ltr"}" lang="${lang}">
       <head><meta charset="UTF-8"></head>
       <body>
         <table border="1" style="border-collapse:collapse;font-family:Tahoma,Arial;font-size:12px">
           <thead>
+            <tr><th colspan="17" style="background:#0f2942;color:#ffffff;font-size:15px">${escapeHTML(t("printTitle"))}</th></tr>
+            <tr><th colspan="17">${escapeHTML(t("range"))}: ${escapeHTML(analyticsRangeLabel())} • ${escapeHTML(t("total"))}: ${data.length} • ${escapeHTML(t("approved"))}: ${xApp} • ${escapeHTML(t("rejected"))}: ${xRej} • ${escapeHTML(t("withoutWir"))}: ${xNoWir}</th></tr>
             <tr style="background:#0f2942;color:#ffffff;font-weight:bold">
-              <th>المرجع</th><th>التاريخ</th><th>المنطقة</th><th>التخصص</th>
-              <th>البند</th><th>النتيجة</th><th>المقاول</th><th>رقم WIR</th>
-              <th>حالة WIR</th><th>السبب الفني</th><th>تعليق الموقع</th><th>الملاحظات</th>
+              <th>${escapeHTML(t("ref"))}</th><th>${escapeHTML(t("date"))}</th><th>${escapeHTML(t("area"))}</th><th>${escapeHTML(t("workType"))}</th>
+              <th>${escapeHTML(t("item"))}</th><th>${escapeHTML(t("result"))}</th><th>${escapeHTML(t("contractor"))}</th><th>${escapeHTML(t("wirNumber"))}</th>
+              <th>${escapeHTML(t("wirStatus"))}</th><th>${escapeHTML(t("technicalReason"))}</th><th>${escapeHTML(t("siteCommentShort"))}</th><th>${escapeHTML(t("notes"))}</th><th>${escapeHTML(t("photoCount"))}</th><th>${escapeHTML(t("photoStatus"))}</th><th>${escapeHTML(t("photoLinks"))}</th><th>${escapeHTML(t("emailDate"))}</th><th>${escapeHTML(t("dateSource"))}</th>
             </tr>
           </thead>
           <tbody>
@@ -1341,15 +2045,20 @@
                 <td>${escapeHTML(r.seq || "")}</td>
                 <td>${escapeHTML((r.dt || "").replace("T", " "))}</td>
                 <td>${escapeHTML(r.area)}</td>
-                <td>${escapeHTML(r.work)}</td>
+                <td>${escapeHTML(displayWork(r.work))}</td>
                 <td>${escapeHTML(r.item)}</td>
-                <td style="background:${bgMap[r.result] || "#ffffff"};font-weight:bold">${escapeHTML(r.result)}</td>
+                <td style="background:${bgMap[canonValue("result", r.result)] || "#ffffff"};font-weight:bold">${escapeHTML(displayResult(r.result))}</td>
                 <td>${escapeHTML(r.contractor)}</td>
                 <td>${escapeHTML(r.wir || "")}</td>
-                <td>${r.wir ? "بـ WIR" : "بدون WIR"}</td>
+                <td>${escapeHTML(displayValue("wirStatus", r.wir ? "With WIR" : "Without WIR"))}</td>
                 <td>${escapeHTML(r.issueReason || "")}</td>
                 <td>${escapeHTML(r.siteComment || "")}</td>
                 <td>${escapeHTML(r.notes || "")}</td>
+                <td>${photoLinks(r).length}</td>
+                <td>${escapeHTML(r.photoStatus ? displayValue("photoStatus", r.photoStatus) : "")}</td>
+                <td>${photoLinks(r).map((u, i) => `<a href="${escapeHTML(u)}">${escapeHTML(t("photoN", { n: i + 1 }))}</a>`).join(" | ")}</td>
+                <td>${escapeHTML(r.emailDate || "")}</td>
+                <td>${escapeHTML(r.dateSource ? displayValue("dateSource", r.dateSource) : "")}</td>
               </tr>
             `).join("")}
           </tbody>
@@ -1357,8 +2066,8 @@
       </body>
       </html>
     `;
-    downloadFile(`inspection_tracker_${todayYMD()}.xls`, "\ufeff" + html, "application/vnd.ms-excel;charset=utf-8");
-    showToast("تم تنزيل ملف Excel المنسق ✓");
+    downloadFile(`inspection_tracker${exportRangeSuffix()}_${todayYMD()}.xls`, "\ufeff" + html, "application/vnd.ms-excel;charset=utf-8");
+    showToast(t("excelDownloaded"));
   });
 
   $("backupBtn").addEventListener("click", () => {
@@ -1367,7 +2076,7 @@
       JSON.stringify({ version: 4, config, records }, null, 2),
       "application/json"
     );
-    showToast("تم تنزيل النسخة الاحتياطية JSON ✓");
+    showToast(t("jsonDownloaded"));
   });
 
   $("restoreBtn").addEventListener("click", () => $("restoreFile").click());
@@ -1378,9 +2087,9 @@
       const parsed = JSON.parse(await file.text());
       const incoming = Array.isArray(parsed) ? parsed : parsed?.records;
       if (!Array.isArray(incoming) || !incoming.every((r) => r && r.id && r.item && r.result)) {
-        throw new Error("ملف غير صالح");
+        throw new Error(t("invalidFile"));
       }
-      if (!confirm(`دمج ${incoming.length} سجل مع السجلات الحالية؟`)) return;
+      if (!confirm(t("confirmMerge", { n: incoming.length }))) return;
 
       const map = new Map(records.map((r) => [String(r.id), r]));
       incoming.forEach((r) => {
@@ -1389,19 +2098,21 @@
           map.set(String(r.id), r);
         }
       });
-      records = [...map.values()];
+      records = normalizeRecords([...map.values()]);
       ensureSequenceNumbers();
       if (parsed?.config?.areas?.length) {
         config = { ...config, ...parsed.config };
+        if (Array.isArray(config.works)) config.works = [...new Set(config.works.map((v) => canonValue("work", v)))];
+        if (Array.isArray(config.reasons)) config.reasons = [...new Set(config.reasons.map((v) => canonValue("reason", v)))];
       }
       saveAll();
       rebuildDynamicControls();
       renderAll();
       $("restoreStatus").classList.remove("err");
-      $("restoreStatus").textContent = `تم دمج السجلات بنجاح (الإجمالي: ${records.length}).`;
+      $("restoreStatus").textContent = t("mergedOk", { n: records.length });
     } catch {
       $("restoreStatus").classList.add("err");
-      $("restoreStatus").textContent = "تعذر استيراد الملف — تأكد أنه ملف JSON صحيح.";
+      $("restoreStatus").textContent = t("importFailed");
     } finally {
       e.target.value = "";
     }
@@ -1412,13 +2123,13 @@
     const inp = $("trackerToken");
     const isPwd = inp.type === "password";
     inp.type = isPwd ? "text" : "password";
-    $("toggleTokenBtn").textContent = isPwd ? "إخفاء" : "إظهار";
+    $("toggleTokenBtn").textContent = isPwd ? t("hide") : t("show");
   });
 
   $("saveSyncBtn").addEventListener("click", async () => {
     const enteredByName = $("enteredByName").value.trim();
     if (!enteredByName) {
-      setSyncMsg("اكتب اسم المُدخل أولاً — إلزامي قبل الحفظ والمزامنة.", true);
+      setSyncMsg(t("enterNameBeforeSave"), true);
       $("enteredByName").focus();
       return;
     }
@@ -1426,11 +2137,11 @@
     const url = $("sheetUrl").value.trim();
     const token = $("trackerToken").value.trim();
     if (!url.startsWith("https://script.google.com/")) {
-      setSyncMsg("رابط Web App URL يجب أن يبدأ بـ https://script.google.com/", true);
+      setSyncMsg(t("urlMustStart"), true);
       return;
     }
     if (token.length < 24) {
-      setSyncMsg("مفتاح TRACKER_TOKEN يجب أن يكون 24 حرفاً على الأقل.", true);
+      setSyncMsg(t("tokenMin"), true);
       return;
     }
     prefs.sheetUrl = url;
@@ -1449,10 +2160,10 @@
   $("pushAllBtn").addEventListener("click", async () => {
     if (!requireEnteredBy()) return;
     if (!isCloudReady()) {
-      setSyncMsg("احفظ رابط Web App URL ومفتاح TRACKER_TOKEN أولاً.", true);
+      setSyncMsg(t("saveUrlTokenFirst"), true);
       return;
     }
-    if (!confirm(`رفع ${records.length} سجل محلي إلى Google Sheets؟`)) return;
+    if (!confirm(t("confirmUploadAll", { n: records.length }))) return;
     let okCount = 0;
     let failCount = 0;
     for (const r of records) {
@@ -1467,11 +2178,11 @@
     await apiPost("save_config", config);
     saveAll();
     renderAll();
-    setSyncMsg(`اكتمل الرفع: نجح ${okCount}، تعارض/فشل ${failCount}.`, failCount > 0);
+    setSyncMsg(t("uploadComplete", { ok: okCount, fail: failCount }), failCount > 0);
   });
 
   $("disconnectBtn").addEventListener("click", () => {
-    if (!confirm("فصل الربط مع Google Sheets؟ ستبقى السجلات المحلية محفوظة.")) return;
+    if (!confirm(t("confirmDisconnect"))) return;
     prefs.sheetUrl = "";
     prefs.token = "";
     syncQueue = [];
@@ -1479,15 +2190,17 @@
     $("trackerToken").value = "";
     saveAll();
     updateNetworkAndSyncUI();
-    setSyncMsg("تم فصل الربط.");
+    setSyncMsg(t("disconnected"));
   });
 
   function setupAddTag(btnId, inputId, listKey) {
     const add = () => {
-      const val = $(inputId).value.trim();
+      let val = $(inputId).value.trim();
       if (!val) return;
+      if (listKey === "works") val = canonValue("work", val);
+      if (listKey === "reasons") val = canonValue("reason", val);
       if (config[listKey].includes(val)) {
-        showToast("العنصر موجود بالفعل.");
+        showToast(t("itemExists"));
         return;
       }
       config[listKey].push(val);
@@ -1511,7 +2224,7 @@
   });
 
   $("resetListsBtn").addEventListener("click", () => {
-    if (!confirm("استعادة المناطق والتخصصات وأسباب الرفض الافتراضية؟")) return;
+    if (!confirm(t("confirmRestore"))) return;
     config = {
       areas: [...DEFAULT_CONFIG.areas],
       works: [...DEFAULT_CONFIG.works],
@@ -1557,6 +2270,47 @@
     });
   }
 
+  // Language switching: static texts via data-i18n*, dynamic UI re-rendered.
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.title = t("docTitle");
+    const meta = document.getElementById("metaDescription");
+    if (meta) meta.setAttribute("content", t("metaDescription"));
+    document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+    document.querySelectorAll("[data-i18n-alt]").forEach((el) => { el.alt = t(el.dataset.i18nAlt); });
+    document.querySelectorAll(".lang-btn").forEach((b) => {
+      const active = b.dataset.lang === lang;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    $("toggleTokenBtn").textContent = $("trackerToken").type === "password" ? t("show") : t("hide");
+    $("formTitle").textContent = editingId ? t("editInspection") : t("newInspection");
+    $("submitBtn").textContent = editingId ? t("saveChanges") : t("saveInspection");
+    const reportText = $("reportText");
+    if (reportText) reportText.dir = lang === "ar" ? "rtl" : "ltr";
+    rebuildDynamicControls();
+    updateIssueFields();
+    updateNetworkAndSyncUI();
+    renderAll();
+    if (!$("reportModal").hidden) buildWhatsAppReport();
+  }
+
+  function setLanguage(next) {
+    if (next !== "ar" && next !== "en") return;
+    lang = next;
+    try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
+    applyLanguage();
+  }
+
+  document.querySelectorAll(".lang-btn").forEach((b) => {
+    b.addEventListener("click", () => setLanguage(b.dataset.lang));
+  });
+
   // Boot
   if (ensureSequenceNumbers()) saveAll();
   $("sheetUrl").value = prefs.sheetUrl || "";
@@ -1565,9 +2319,9 @@
   $("enteredByName").addEventListener("change", () => {
     prefs.enteredBy = $("enteredByName").value.trim();
     saveAll();
-    if (prefs.enteredBy) showToast(`اسم المُدخل: ${prefs.enteredBy}`);
+    if (prefs.enteredBy) showToast(t("enteredByNameToast", { name: prefs.enteredBy }));
   });
-  rebuildDynamicControls();
+  applyLanguage();
   resetForm();
   updateNetworkAndSyncUI();
   checkIosInstallBanner();
